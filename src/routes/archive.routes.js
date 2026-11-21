@@ -210,12 +210,12 @@ router.post('/bundle', archiveLimiter, async (req, res) => {
     return res.status(400).json({ success: false, error: 'Список файлов пуст' });
   }
 
-  // Cap items to prevent resource exhaustion (max 60 items per bundle)
-  const bundleItems = items.slice(0, 60);
+  // Cap items to prevent resource exhaustion (max 120 items per bundle)
+  const bundleItems = items.slice(0, 120);
 
   // Validate title to prevent header injection
   let rawTitle = typeof title === 'string' ? title.replace(/[^a-zA-Z0-9_\-\. ]/g, '_').trim() : '';
-  if (!rawTitle) rawTitle = `album_${Date.now()}`;
+  if (!rawTitle) rawTitle = `bundle_${Date.now()}`;
   const zipFilename = rawTitle.endsWith('.zip') ? rawTitle : `${rawTitle}.zip`;
 
   const settings = resolveRequestSettings(getSettings(), parseRequestAuth(req));
@@ -223,41 +223,68 @@ router.post('/bundle', archiveLimiter, async (req, res) => {
   try {
     const zip = new AdmZip();
     let addedCount = 0;
+    const CONCURRENCY = 4;
+    let totalBundleBytes = 0;
+    const MAX_BUNDLE_BYTES = 500 * 1024 * 1024;
+    const results = new Array(bundleItems.length);
 
-    for (let i = 0; i < bundleItems.length; i++) {
-      const item = bundleItems[i];
-      const url = item?.url;
-      if (typeof url !== 'string' || !url) continue;
+    let nextIdx = 0;
+    const worker = async () => {
+      while (nextIdx < bundleItems.length) {
+        const i = nextIdx++;
+        const item = bundleItems[i];
+        const url = item?.url;
+        if (typeof url !== 'string' || !url) continue;
 
-      // SSRF validation: ensure URL is safe and resolved hostname is valid
-      const isSafe = await isSafeExternalUrlResolved(url);
-      if (!isSafe) {
-        logError('ArchiveBundle', `Отклонен небезопасный URL: ${sanitizeLogUrl(url)}`);
-        continue;
-      }
-
-      try {
-        const resp = await fetchSafe(url, {
-          timeout: 15000,
-          settings,
-          site: item.site || site || undefined
-        });
-
-        if (resp && resp.ok) {
-          const arrayBuf = await resp.arrayBuffer();
-          const buffer = Buffer.from(arrayBuf);
-          if (buffer.length > 0 && buffer.length <= 50 * 1024 * 1024) {
-            let filename = typeof item.filename === 'string' ? item.filename.replace(/[^a-zA-Z0-9_\-\. ]/g, '_').trim() : '';
-            if (!filename) {
-              const ext = url.split('.').pop().split('?')[0].slice(0, 5) || 'jpg';
-              filename = `${String(i + 1).padStart(2, '0')}.${ext}`;
-            }
-            zip.addFile(filename, buffer);
-            addedCount++;
-          }
+        // SSRF validation: ensure URL is safe and resolved hostname is valid
+        const isSafe = await isSafeExternalUrlResolved(url);
+        if (!isSafe) {
+          logError('ArchiveBundle', `Отклонен небезопасный URL: ${sanitizeLogUrl(url)}`);
+          continue;
         }
-      } catch (fetchErr) {
-        logError('ArchiveBundle', `Не удалось загрузить файл ${i + 1}: ${fetchErr.message}`);
+
+        try {
+          const resp = await fetchSafe(url, {
+            timeout: 20000,
+            settings,
+            site: item.site || site || undefined
+          });
+
+          if (resp && resp.ok) {
+            const arrayBuf = await resp.arrayBuffer();
+            const buffer = Buffer.from(arrayBuf);
+            if (buffer.length > 0 && buffer.length <= 50 * 1024 * 1024) {
+              if (totalBundleBytes + buffer.length <= MAX_BUNDLE_BYTES) {
+                totalBundleBytes += buffer.length;
+                let filename = typeof item.filename === 'string' ? item.filename.replace(/[^a-zA-Z0-9_\-\. ]/g, '_').trim() : '';
+                if (!filename) {
+                  const ext = url.split('.').pop().split('?')[0].slice(0, 5) || 'jpg';
+                  filename = `${String(i + 1).padStart(3, '0')}.${ext}`;
+                }
+                results[i] = { filename, buffer };
+              } else {
+                logError('ArchiveBundle', `Пропущен файл ${i + 1}: превышен общий лимит размера архива (500 МБ)`);
+              }
+            }
+          }
+        } catch (fetchErr) {
+          logError('ArchiveBundle', `Не удалось загрузить файл ${i + 1}: ${fetchErr.message}`);
+        }
+      }
+    };
+
+    const workers = [];
+    const workerCount = Math.min(CONCURRENCY, bundleItems.length);
+    for (let w = 0; w < workerCount; w++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+
+    for (let i = 0; i < results.length; i++) {
+      const resItem = results[i];
+      if (resItem) {
+        zip.addFile(resItem.filename, resItem.buffer);
+        addedCount++;
       }
     }
 

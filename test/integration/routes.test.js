@@ -746,6 +746,18 @@ describe('Express API Integration & Route Tests', () => {
       const data = await res.json();
       assert.strictEqual(data.success, false);
     });
+
+    it('POST /api/archive/bundle rejects malformed body or missing items with 400', async () => {
+      const res = await fetch(`${baseUrl}/api/archive/bundle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'empty' })
+      });
+      assert.strictEqual(res.status, 400);
+      const data = await res.json();
+      assert.strictEqual(data.success, false);
+      assert.strictEqual(data.error, 'Список файлов пуст');
+    });
   });
 });
 

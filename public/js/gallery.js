@@ -14,6 +14,7 @@ import {
 import { getProxiedUrl, shouldProxyMedia, getMediaUrl, toggleFavoritePost, toggleLikePost, toggleDislikeApi } from './api.js';
 import { showToast, showActionToast, haptic, isVideoMediaUrl, getCardPreviewVideoUrl, upsertCardDurationBadge, escapeHtml, toSafeImageUrl, toSafeHttpUrl } from './modules/uiUtils.js';
 import { resolveRule34VideoMedia } from './modules/rule34VideoResolve.js';
+import { batchSelection } from './modules/batchSelection.js';
 import { t } from './i18n.js';
 
 export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagSelect, onAuthorSelect, onLoadMore, onRefresh, onAddAuthor, onSelectSite, onFindSimilar, onCardLongPress }) {
@@ -730,6 +731,11 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
     card.setAttribute('aria-label', t('gal.openPost', 'Открыть пост'));
     card._post = post;
 
+    const isSelected = batchSelection.isPostSelected(post.id);
+    if (isSelected) {
+      card.classList.add('is-selected');
+    }
+
     const isVideoExt = isVideoMediaUrl;
 
     // Pick the preview source based on the quality setting: 'low', 'medium', 'high', 'original'
@@ -886,6 +892,12 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
 
     card.innerHTML = `
       <div class="media-thumb-container">
+        <button type="button" class="card-select-checkbox ${isSelected ? 'is-checked' : ''}" data-post-id="${safePostId}" aria-label="${t('batch.selectCard', 'Выбрать этот пост')}" aria-checked="${isSelected ? 'true' : 'false'}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        </button>
+
         <div class="badge-group-top">
           <div class="card-badge-row">
             ${siteBadge}
@@ -1312,6 +1324,17 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
 
     card._hasInteracted = true;
 
+    const selectCheckbox = e.target.closest('.card-select-checkbox');
+    if (selectCheckbox || batchSelection.isSelectionModeActive()) {
+      e.stopPropagation();
+      e.preventDefault();
+      if (!batchSelection.isSelectionModeActive()) {
+        batchSelection.toggleSelectionMode(true);
+      }
+      batchSelection.togglePostSelection(post, card, e.shiftKey, state.displayedPosts || state.posts);
+      return;
+    }
+
     const matchBadgeEl = e.target.closest('.match-percent, .btn-match-popover');
     if (matchBadgeEl) {
       e.stopPropagation();
@@ -1371,6 +1394,11 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
     if (!card || e.target !== card) return;
     e.preventDefault();
     card._hasInteracted = true;
+    const post = card._post;
+    if (batchSelection.isSelectionModeActive() && post) {
+      batchSelection.togglePostSelection(post, card, e.shiftKey, state.displayedPosts || state.posts);
+      return;
+    }
     onOpenViewer(parseInt(card.dataset.index, 10));
   });
 

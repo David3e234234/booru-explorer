@@ -16,6 +16,7 @@ class DownloadManager {
     this.listEl = null;
     this.rafId = null;
     this.hasRendered = false;
+    this.maxConcurrent = 3;
   }
 
   init() {
@@ -64,13 +65,17 @@ class DownloadManager {
     return Array.from(this.tasks.values()).filter(t => t.status === 'downloading' || t.status === 'saving');
   }
 
+  getQueuedTasks() {
+    return Array.from(this.tasks.values()).filter(t => t.status === 'queued');
+  }
+
   // Starts an in-page streaming download
   startDownload({ url, filename, size = 0, isZip = true, showDock = true }) {
     if (!url) return null;
 
-    // If already downloading this URL, expand dock (if showDock) and return existing task
+    // If already downloading or queued for this URL, expand dock (if showDock) and return existing task
     const existing = this.getTaskByUrl(url);
-    if (existing && (existing.status === 'downloading' || existing.status === 'saving')) {
+    if (existing && (existing.status === 'downloading' || existing.status === 'saving' || existing.status === 'queued')) {
       if (showDock) {
         this.isMinimized = false;
         this._scheduleRender();
@@ -83,6 +88,8 @@ class DownloadManager {
     const cleanFilename = filename || (isZip ? 'archive.zip' : 'file.bin');
 
     const abortController = new AbortController();
+    const activeCount = this.getActiveTasks().length;
+    const isQueued = activeCount >= this.maxConcurrent;
 
     const task = {
       id,
@@ -95,7 +102,7 @@ class DownloadManager {
       percent: 0,
       speed: 0, // bytes/sec
       eta: 0,   // seconds
-      status: 'downloading', // 'downloading' | 'saving' | 'completed' | 'error' | 'cancelled'
+      status: isQueued ? 'queued' : 'downloading', // 'queued' | 'downloading' | 'saving' | 'completed' | 'error' | 'cancelled'
       errorMessage: null,
       abortController,
       showInDock: showDock !== false,
@@ -112,15 +119,65 @@ class DownloadManager {
 
     if (showDock) {
       this.isMinimized = false;
-      showToast(t('dl.toastStarted', 'Скачивание "{name}" начато на сайте').replace('{name}', cleanFilename));
+      const toastMsg = isQueued
+        ? t('dl.toastQueued', 'Файл "{name}" добавлен в очередь загрузки').replace('{name}', cleanFilename)
+        : t('dl.toastStarted', 'Скачивание "{name}" начато на сайте').replace('{name}', cleanFilename);
+      showToast(toastMsg);
     }
     this._scheduleRender();
     this._notify(task, 'start');
 
     haptic(10);
 
-    this._runStreamDownload(task);
+    if (!isQueued) {
+      this._runStreamDownload(task);
+    }
     return task;
+  }
+
+  // Enqueues multiple items for background downloading with concurrency control
+  startBatchDownload(items) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    this.isMinimized = false;
+    const enqueued = [];
+
+    for (const it of items) {
+      if (!it?.url) continue;
+      const task = this.startDownload({
+        url: it.url,
+        filename: it.filename,
+        size: it.size || 0,
+        isZip: it.isZip || false,
+        showDock: false
+      });
+      if (task) enqueued.push(task);
+    }
+
+    if (enqueued.length > 0) {
+      showToast(t('dl.batchQueued', 'Добавлено {n} файлов в очередь загрузки').replace('{n}', enqueued.length));
+      haptic(15);
+      this._scheduleRender();
+    }
+    return enqueued;
+  }
+
+  _checkQueue() {
+    const activeCount = this.getActiveTasks().length;
+    if (activeCount >= this.maxConcurrent) return;
+
+    const availableSlots = this.maxConcurrent - activeCount;
+    const queuedTasks = Array.from(this.tasks.values())
+      .filter(t => t.status === 'queued')
+      .sort((a, b) => a.createdAt - b.createdAt);
+
+    for (let i = 0; i < Math.min(availableSlots, queuedTasks.length); i++) {
+      const task = queuedTasks[i];
+      task.status = 'downloading';
+      task.startTime = Date.now();
+      task.lastSpeedSampleTime = Date.now();
+      this._notify(task, 'progress');
+      this._runStreamDownload(task);
+    }
   }
 
   async _runStreamDownload(task) {
@@ -282,6 +339,7 @@ class DownloadManager {
       } else {
         showToast(t('dl.toastFileSaved', 'Файл "{name}" сохранён').replace('{name}', task.filename));
       }
+      this._checkQueue();
 
     } catch (err) {
       if (err.name === 'AbortError' || abortController.signal.aborted) {
@@ -295,12 +353,21 @@ class DownloadManager {
       task.speed = 0;
       task.eta = 0;
       this._notify(task, 'error');
+      this._checkQueue();
     }
   }
 
   cancelDownload(id) {
     const task = this.tasks.get(id);
     if (!task) return;
+    if (task.status === 'queued') {
+      task.status = 'cancelled';
+      haptic(10);
+      showToast(t('vw.downloadCancelled', 'Скачивание отменено'));
+      this._notify(task, 'cancelled');
+      this._checkQueue();
+      return;
+    }
     if (task.status === 'downloading' || task.status === 'saving') {
       try {
         task.abortController.abort();
@@ -311,6 +378,7 @@ class DownloadManager {
       haptic(10);
       showToast(t('vw.downloadCancelled', 'Скачивание отменено'));
       this._notify(task, 'cancelled');
+      this._checkQueue();
     }
   }
 
@@ -321,17 +389,19 @@ class DownloadManager {
         this.tasks.delete(id);
       }
     }
+    this._checkQueue();
     this._scheduleRender();
   }
 
   dismissTask(id) {
     const task = this.tasks.get(id);
     if (!task) return;
-    if (task.status === 'downloading' || task.status === 'saving') {
+    if (task.status === 'downloading' || task.status === 'saving' || task.status === 'queued') {
       this.cancelDownload(id);
     }
     this.urlToId.delete(task.url);
     this.tasks.delete(id);
+    this._checkQueue();
     this._scheduleRender();
   }
 
@@ -485,6 +555,7 @@ class DownloadManager {
     this.containerEl.style.display = 'block';
 
     const activeTasks = allTasks.filter(t => t.status === 'downloading' || t.status === 'saving');
+    const pendingTasks = allTasks.filter(t => t.status === 'downloading' || t.status === 'saving' || t.status === 'queued');
     const totalActiveSpeed = activeTasks.reduce((acc, t) => acc + (t.speed || 0), 0);
 
     // Update minimized Pill
@@ -496,9 +567,9 @@ class DownloadManager {
       const speedEl = this.pillEl.querySelector('#dlPillSpeed');
       const spinnerEl = this.pillEl.querySelector('.dl-pill-spinner');
 
-      if (badgeEl) badgeEl.textContent = String(activeTasks.length || allTasks.length);
+      if (badgeEl) badgeEl.textContent = String(pendingTasks.length || allTasks.length);
       if (speedEl) speedEl.textContent = this._formatSpeed(totalActiveSpeed);
-      if (spinnerEl) spinnerEl.style.display = activeTasks.length > 0 ? 'inline-block' : 'none';
+      if (spinnerEl) spinnerEl.style.display = pendingTasks.length > 0 ? 'inline-block' : 'none';
       return;
     }
 
@@ -508,15 +579,16 @@ class DownloadManager {
 
     const countBadge = this.containerEl.querySelector('#dlPanelCountBadge');
     if (countBadge) {
-      countBadge.textContent = activeTasks.length > 0 
-        ? `${activeTasks.length}` 
+      countBadge.textContent = pendingTasks.length > 0 
+        ? `${pendingTasks.length}` 
         : t('dl.allDone', 'Все завершены');
-      countBadge.classList.toggle('is-active', activeTasks.length > 0);
+      countBadge.classList.toggle('is-active', pendingTasks.length > 0);
     }
 
     // Build items HTML
     this.listEl.innerHTML = allTasks.map(task => {
-      const isProgressing = task.status === 'downloading' || task.status === 'saving';
+      const isProgressing = task.status === 'downloading' || task.status === 'saving' || task.status === 'queued';
+      const isQueued = task.status === 'queued';
       const isComplete = task.status === 'completed';
       const isError = task.status === 'error';
       const isCancelled = task.status === 'cancelled';
@@ -532,6 +604,8 @@ class DownloadManager {
         statusBadgeHtml = `<span class="dl-item-badge is-success">${t('dl.saved', 'Сохранено ✓')}</span>`;
       } else if (task.status === 'saving') {
         statusBadgeHtml = `<span class="dl-item-badge is-saving">${t('dl.saving', 'Сохранение...')}</span>`;
+      } else if (isQueued) {
+        statusBadgeHtml = `<span class="dl-item-badge is-queued">${t('dl.queued', 'В очереди')}</span>`;
       } else if (isError) {
         statusBadgeHtml = `<span class="dl-item-badge is-error">${t('dl.error', 'Ошибка')}</span>`;
       } else if (isCancelled) {

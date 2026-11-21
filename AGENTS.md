@@ -133,6 +133,8 @@ Large files must be split by responsibility when touched. Preferred existing bou
 - `public/js/modules/accountData.js`: account data loaders and the account generation guard
 - `public/js/modules/eventBindings.js`: static-shell event wiring; app.js actions arrive via `initEventBindings(deps)`
 - `public/js/modules/settingsModal.js`: settings orchestration (open/save/reset/apply); per-tab state and wiring live in `settingsTabs/*`
+- `public/js/modules/batchSelection.js`: selection mode, batch action bar, unrolling posts and albums into download items
+- `public/js/modules/downloadManager.js`: central in-page streaming download manager with bounded concurrency queue (max 3 concurrent)
 - `public/js/modules/*Markup.js`: modal markup injected on first use; keep `data-i18n` translated right after injection and bind controls only after `ensure*Markup()` (delegation for init-time bindings)
 - `public/js/viewer/videoPlayer.js`: YouTube-style custom video player overlay (scrim, timeline scrubber with hover line & tooltip, expanding volume slider, frosted-glass settings popup, center ripple, autohiding controls) replacing HTML5 default controls and the legacy floating banner
 
@@ -211,7 +213,7 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
   - **Subject / Gender**: Solo girl vs solo boy posts without named characters are not merged into single-character albums unless tagged `genderbend` or `comic`.
   - **Original Art**: For solo original characters with no character tags, disjoint solid hair colors (e.g. blonde vs black) prevent unrelated character illustrations from merging into false albums.
 - When compatibility fails, `/api/posts/album` returns `success: false, albumCount: 0` to preserve the post as a single item, and `groupPostsIntoAlbums` retains distinct card entries.
-- Albums can be bundled into a single ZIP archive for downloading via `POST /api/archive/bundle` (bounded to 60 items, SSRF-validated via `isSafeExternalUrlResolved()`, packed with `AdmZip`).
+- Albums and batch selections can be bundled into a single ZIP archive for downloading via `POST /api/archive/bundle` (bounded to 120 items, parallel fetch pool of 4 workers, 500MB total buffer cap, SSRF-validated via `isSafeExternalUrlResolved()`, packed with `AdmZip`).
 
 ### Settings And Cache Keys
 

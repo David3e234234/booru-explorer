@@ -28,6 +28,7 @@ import {
   updateFilterActiveDot
 } from './filtersUI.js';
 import { renderSidebarPageTags } from './sidebarTags.js';
+import { batchSelection, initBatchSelection } from './batchSelection.js';
 import { closeAllDrawers, openDrawer } from './drawers.js';
 import { showToast, haptic } from './uiUtils.js';
 import { switchFavoritesSubTab } from './favoriteAuthorsUI.js';
@@ -378,6 +379,19 @@ export function setupEventListeners() {
       showToast(t('app.feedShuffled', 'Лента перемешана'));
     });
   }
+
+  // Batch selection initialization & toggle buttons
+  initBatchSelection();
+  const bindSelectToggle = (id) => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.addEventListener('click', () => {
+        batchSelection.toggleSelectionMode();
+      });
+    }
+  };
+  bindSelectToggle('btnToggleSelectMode');
+  bindSelectToggle('btnMobileSelectMode');
 
   // Recommendation focus toolbar buttons
   const recFocusButtons = document.querySelectorAll('.rec-focus-btn');

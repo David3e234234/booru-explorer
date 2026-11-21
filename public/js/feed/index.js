@@ -515,6 +515,14 @@ export function openQuickActions(post) {
   openActionSheet(t('feed.quick.title', 'Действия'), [
     { label: liked ? t('gal.unlike.title', 'Убрать лайк') : t('gal.like.title', 'Нравится'), icon: liked ? '#ic-heart-filled' : '#ic-heart', action: async () => { closeActionSheet(); await performLike(post); } },
     { label: faved ? t('gal.unfav.title', 'Удалить из закладок') : t('gal.fav.title', 'Сохранить в закладки'), icon: faved ? '#ic-bookmark-filled' : '#ic-bookmark', action: async () => { closeActionSheet(); await performFav(post); } },
+    { label: t('batch.actionSelect', 'Выбрать этот и другие...'), icon: '#ic-select', action: () => {
+      closeActionSheet();
+      import('../modules/batchSelection.js').then(m => {
+        m.batchSelection.toggleSelectionMode(true);
+        const cardEl = document.querySelector(`.media-card[data-post-id="${post.id}"]`);
+        m.batchSelection.togglePostSelection(post, cardEl);
+      }).catch(() => {});
+    } },
     { label: t('feed.download', 'Скачать'), icon: 'download', action: () => { closeActionSheet(); performDownload(post); } },
     { label: t('feed.more.dislike', 'Не интересно'), icon: '#ic-dislike', action: async () => { closeActionSheet(); await performDislike(post); } },
     { label: t('feed.quick.openFeed', 'Открыть в ленте'), icon: '#ic-album', action: () => {
