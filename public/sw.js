@@ -1,4 +1,4 @@
-const CACHE_NAME = 'booru-explorer-v14.2';
+const CACHE_NAME = 'booru-explorer-v14.3';
 const MEDIA_CACHE = 'booru-media-v2';
 const MAX_MEDIA_ENTRIES = 400;
 const MAX_CACHED_MEDIA_BYTES = 3 * 1024 * 1024;
@@ -26,15 +26,15 @@ async function safeRespond(request, strategy) {
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json?v=14.2',
-  '/dist/app.css?v=14.2',
-  '/dist/overlays.css?v=14.2',
-  '/dist/app.js?v=14.2',
-  '/icons/favicon.png?v=14.2',
+  '/manifest.json?v=14.3',
+  '/dist/app.css?v=14.3',
+  '/dist/overlays.css?v=14.3',
+  '/dist/app.js?v=14.3',
+  '/icons/favicon.png?v=14.3',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/maskable-512.png',
-  '/icons/apple-touch-icon.png?v=14.2'
+  '/icons/apple-touch-icon.png?v=14.3'
 ];
 
 self.addEventListener('install', (event) => {

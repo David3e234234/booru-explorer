@@ -8,18 +8,18 @@
   <meta name="apple-mobile-web-app-title" content="Booru Explorer">
   <meta name="theme-color" content="#1d1b18">
   <title data-i18n="app.title">Booru Explorer: медиа и видео поисковик</title>
-  <link rel="manifest" href="manifest.json?v=14.2">
-  <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon.png?v=14.2">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=14.2">
-  <link rel="apple-touch-icon-precomposed" href="icons/apple-touch-icon.png?v=14.2">
+  <link rel="manifest" href="manifest.json?v=14.3">
+  <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon.png?v=14.3">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=14.3">
+  <link rel="apple-touch-icon-precomposed" href="icons/apple-touch-icon.png?v=14.3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="modulepreload" href="dist/app.js?v=14.2">
+  <link rel="modulepreload" href="dist/app.js?v=14.3">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>.mobile-only{display:none!important;}</style>
-  <link rel="stylesheet" href="dist/app.css?v=14.2">
-  <link rel="stylesheet" href="dist/overlays.css?v=14.2" media="print" id="overlaysStylesheet">
-  <noscript><link rel="stylesheet" href="dist/overlays.css?v=14.2"></noscript>
+  <link rel="stylesheet" href="dist/app.css?v=14.3">
+  <link rel="stylesheet" href="dist/overlays.css?v=14.3" media="print" id="overlaysStylesheet">
+  <noscript><link rel="stylesheet" href="dist/overlays.css?v=14.3"></noscript>
 </head>
 <body>
 
@@ -56,18 +56,8 @@
       </button>
 
       <div class="brand" id="btnLogo" data-tip="На главную и сбросить фильтры">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges">
-            <rect x="2" y="5" width="7" height="5" fill="#352f29"/>
-            <rect x="2" y="4" width="7" height="1" fill="#51473d"/>
-            <rect x="9" y="6" width="2" height="1" fill="#c5b492"/>
-            <rect x="10" y="7" width="1" height="1" fill="#c5b492"/>
-            <rect x="9" y="8" width="2" height="1" fill="#c5b492"/>
-            <rect x="3" y="5" width="5" height="2" fill="#a9b665"/>
-            <rect x="4" y="2" width="1" height="1" fill="#e09658"/>
-            <rect x="6" y="1" width="1" height="2" fill="#e09658"/>
-            <rect x="1" y="10" width="9" height="1" fill="#96876d"/>
-          </svg>
+        <div class="brand-icon">
+          <img src="icons/favicon.png?v=14.3" alt="Booru Explorer" class="brand-logo-img">
         </div>
         <span class="brand-title">Booru<span class="brand-accent">Exp</span></span>
       </div>
@@ -998,6 +988,6 @@
 
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite" aria-atomic="false"></div>
 
-  <script type="module" src="dist/app.js?v=14.2"></script>
+  <script type="module" src="dist/app.js?v=14.3"></script>
 </body>
 </html>

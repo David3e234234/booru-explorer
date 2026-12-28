@@ -6,8 +6,8 @@
   "id": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#14110d",
-  "theme_color": "#14110d",
+  "background_color": "#1d1b18",
+  "theme_color": "#1d1b18",
   "categories": ["entertainment", "photo", "video"],
   "icons": [
     {

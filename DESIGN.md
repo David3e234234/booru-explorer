@@ -40,6 +40,7 @@ Single unified theme (`gruvbox-olive`):
 ## Icons & Header/Sidebar Clarity
 
 - Unified geometric pixel-tactile SVG icon set (`viewBox="0 0 24 24"`, `stroke-width="2.2"`, `stroke-linecap="square"`, `stroke-linejoin="miter"`).
+- Mascot logo & PWA icons (`favicon.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `maskable-512.png`, `icon.svg`): flat minimalist catgirl-in-box silhouette restyled to Gruvbox Olive (`#a9b665` catgirl, `#e09658` box flaps, `#c47e45` box walls, `#1d1b18` matte background).
 - Intuitive metaphors: `Лента` (2×2 grid), `Подписки` (user + star), `Для вас` (4-point sparkle), `Перемешать` (5-pip die), grid density (`3×3` / `2×2` / `2 wide` tiles), `Wiki` (framed `?`), crisp 8-tooth gear.
 - Clickable source pill in header opens a desktop dropdown popover (mobile opens the sources sheet), grouped left-to-right as source -> feed tools | account & utilities, with matte CSS `[data-tip]` tooltips on desktop hover.
 - Secondary sidebar filters (`Сортировка видео`, `Формы / Типаж`, `Скрытие контента`) live inside collapsible `<details class="cozy-disclosure">` so sources and page tags stay reachable.
