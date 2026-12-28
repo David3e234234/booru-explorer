@@ -6,21 +6,38 @@ import { logInfo, logError } from '../utils/logger.js';
 export class MemoryCache {
   constructor(maxItems = 300, defaultTtlMs = 6 * 60 * 1000) {
     this.cache = new Map();
+    this.inflight = new Map();
     this.maxItems = maxItems;
     this.defaultTtlMs = defaultTtlMs;
   }
 
   get(key) {
+    const meta = this.getWithMeta(key);
+    if (!meta || meta.stale) return null;
+    return meta.value;
+  }
+
+  /**
+   * Returns `{ value, stale }` when within the hard SWR window, or `null` on miss/expiry.
+   * Fresh window is `[0, ttlMs]`; stale-while-revalidate grace window is `(ttlMs, ttlMs * 2]`.
+   */
+  getWithMeta(key) {
     const entry = this.cache.get(key);
     if (!entry) return null;
-    if (Date.now() > entry.expiresAt) {
+    const now = Date.now();
+    const soft = entry.softExpiresAt ?? entry.expiresAt;
+    const hard = entry.hardExpiresAt ?? soft;
+    if (now > hard) {
       this.cache.delete(key);
       return null;
     }
     // LRU shift
     this.cache.delete(key);
     this.cache.set(key, entry);
-    return entry.value;
+    return {
+      value: entry.value,
+      stale: now > soft
+    };
   }
 
   set(key, value, ttlMs = this.defaultTtlMs) {
@@ -30,10 +47,31 @@ export class MemoryCache {
       const oldestKey = this.cache.keys().next().value;
       this.cache.delete(oldestKey);
     }
+    const now = Date.now();
+    const safeTtl = Math.max(0, Number(ttlMs) || 0);
     this.cache.set(key, {
       value,
-      expiresAt: Date.now() + ttlMs
+      expiresAt: now + safeTtl,
+      softExpiresAt: now + safeTtl,
+      hardExpiresAt: now + safeTtl * 2
     });
+  }
+
+  /**
+   * Single-flight coalescing: concurrent callers with the same key share one Promise.
+   */
+  dedupe(key, factoryFn) {
+    const existing = this.inflight.get(key);
+    if (existing) return existing;
+    const promise = Promise.resolve()
+      .then(() => factoryFn())
+      .finally(() => {
+        if (this.inflight.get(key) === promise) {
+          this.inflight.delete(key);
+        }
+      });
+    this.inflight.set(key, promise);
+    return promise;
   }
 
   delete(key) {
@@ -47,7 +85,8 @@ export class MemoryCache {
   size() {
     const now = Date.now();
     for (const [k, v] of this.cache.entries()) {
-      if (now > v.expiresAt) this.cache.delete(k);
+      const soft = v.softExpiresAt ?? v.expiresAt;
+      if (now > soft) this.cache.delete(k);
     }
     return this.cache.size;
   }

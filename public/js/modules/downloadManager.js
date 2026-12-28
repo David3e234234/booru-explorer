@@ -72,6 +72,7 @@ class DownloadManager {
   // Starts an in-page streaming download
   startDownload({ url, filename, size = 0, isZip = true, showDock = true }) {
     if (!url) return null;
+    if (!this.hasRendered) this.init();
 
     // If already downloading or queued for this URL, expand dock (if showDock) and return existing task
     const existing = this.getTaskByUrl(url);
@@ -138,6 +139,7 @@ class DownloadManager {
   // Enqueues multiple items for background downloading with concurrency control
   startBatchDownload(items) {
     if (!Array.isArray(items) || items.length === 0) return [];
+    if (!this.hasRendered) this.init();
     this.isMinimized = false;
     const enqueued = [];
 

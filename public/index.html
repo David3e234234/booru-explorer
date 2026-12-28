@@ -1,123 +1,111 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="kotobox">
+<html lang="ru" data-theme="gruvbox-olive">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Booru Explorer">
-  <meta name="theme-color" content="#14110d">
+  <meta name="theme-color" content="#1d1b18">
   <title data-i18n="app.title">Booru Explorer: медиа и видео поисковик</title>
-  <link rel="manifest" href="manifest.json?v=13.2">
-  <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon.png?v=13.2">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=13.2">
-  <link rel="apple-touch-icon-precomposed" href="icons/apple-touch-icon.png?v=13.2">
+  <link rel="manifest" href="manifest.json?v=14.2">
+  <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon.png?v=14.2">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=14.2">
+  <link rel="apple-touch-icon-precomposed" href="icons/apple-touch-icon.png?v=14.2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="modulepreload" href="dist/app.js?v=13.2">
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="modulepreload" href="dist/app.js?v=14.2">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>.mobile-only{display:none!important;}</style>
-  <link rel="stylesheet" href="css/variables.css?v=13.2">
-  <link rel="stylesheet" href="css/main.css?v=13.2">
-  <link rel="stylesheet" href="css/components.css?v=13.2">
-  <link rel="stylesheet" href="css/settings.css?v=13.2">
-  <link rel="stylesheet" href="css/authors.css?v=13.2">
-  <link rel="stylesheet" href="css/profile.css?v=13.2">
-  <link rel="stylesheet" href="css/viewer.css?v=13.2">
-  <link rel="stylesheet" href="css/archive-inspect.css?v=13.2">
-  <link rel="stylesheet" href="css/feed.css?v=13.2">
-  <link rel="stylesheet" href="css/notifications.css?v=13.2">
+  <link rel="stylesheet" href="dist/app.css?v=14.2">
+  <link rel="stylesheet" href="dist/overlays.css?v=14.2" media="print" id="overlaysStylesheet">
+  <noscript><link rel="stylesheet" href="dist/overlays.css?v=14.2"></noscript>
 </head>
 <body>
 
-  <!-- SVG sprite: one instance for all gallery cards instead of duplicating inline SVG -->
+  <!-- SVG sprite: unified crisp geometric pixel-tactile icon set -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
-    <symbol id="ic-dislike" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></g></symbol>
-    <symbol id="ic-heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
-    <symbol id="ic-heart-filled" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="2" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
-    <symbol id="ic-bookmark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
-    <symbol id="ic-bookmark-filled" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="2" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
-    <symbol id="ic-star-filled" viewBox="0 0 24 24"><polygon fill="currentColor" stroke="currentColor" points="12 2 15.09 8.26 22 9.27 17 14.14 22 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
-    <symbol id="ic-album" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.5"><rect width="16" height="16" x="2" y="2" rx="2"/><path d="M6 18v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"/></g></symbol>
-    <symbol id="ic-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-    <symbol id="ic-user" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-    <symbol id="ic-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></g></symbol>
-    <symbol id="ic-star" viewBox="0 0 24 24"><polygon fill="none" stroke="currentColor" stroke-width="2" points="12 2 15.09 8.26 22 9.27 17 14.14 22 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
-    <symbol id="ic-external" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></g></symbol>
-    <symbol id="ic-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g></symbol>
-    <symbol id="ic-play" viewBox="0 0 24 24"><polygon fill="currentColor" points="8 5 19 12 8 19"/></symbol>
-    <symbol id="ic-pause" viewBox="0 0 24 24"><g fill="currentColor"><rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/></g></symbol>
-    <symbol id="ic-volume" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g></symbol>
-    <symbol id="ic-mute" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></g></symbol>
-    <symbol id="ic-feed" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m10 8.5 5 3.5-5 3.5z"/></g></symbol>
-    <symbol id="ic-check" viewBox="0 0 24 24"><polyline fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="20 6 9 17 4 12"/></symbol>
-    <symbol id="ic-select" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 11 3 3L22 4"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol>
+    <symbol id="ic-dislike" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M2 12s4-6 10-6c1.8 0 3.4.5 4.8 1.2M22 12s-4 6-10 6c-1.8 0-3.4-.5-4.8-1.2"/><rect x="10" y="10" width="4" height="4"/><path d="M3 3l18 18"/></g></symbol>
+    <symbol id="ic-heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" d="M12 20l-7-7V7l3-2h2l2 2 2-2h2l3 2v6l-7 7z"/></symbol>
+    <symbol id="ic-heart-filled" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" d="M12 20l-7-7V7l3-2h2l2 2 2-2h2l3 2v6l-7 7z"/></symbol>
+    <symbol id="ic-bookmark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" d="M6 4h12v16l-6-4-6 4V4z"/></symbol>
+    <symbol id="ic-bookmark-filled" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" d="M6 4h12v16l-6-4-6 4V4z"/></symbol>
+    <symbol id="ic-star-filled" viewBox="0 0 24 24"><polygon fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" points="12 3 14.8 8.8 21 9.6 16.5 14 17.6 20.5 12 17.3 6.4 20.5 7.5 14 3 9.6 9.2 8.8 12 3"/></symbol>
+    <symbol id="ic-album" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect width="14" height="14" x="3" y="3" rx="1"/><path d="M8 21h12V8"/></g></symbol>
+    <symbol id="ic-compass" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="18" height="18" rx="1"/><polygon points="16 8 13.5 13.5 8 16 10.5 10.5 16 8"/></g></symbol>
+    <symbol id="ic-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="8" y="4" width="8" height="8" rx="1"/><path d="M4 20v-4h16v4"/></g></symbol>
+    <symbol id="ic-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M2 12l5-6h10l5 6-5 6H7l-5-6z"/><rect x="10" y="10" width="4" height="4"/></g></symbol>
+    <symbol id="ic-star" viewBox="0 0 24 24"><polygon fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter" points="12 3 14.8 8.8 21 9.6 16.5 14 17.6 20.5 12 17.3 6.4 20.5 7.5 14 3 9.6 9.2 8.8 12 3"/></symbol>
+    <symbol id="ic-external" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M10 5H5v14h14v-5"/><path d="M14 5h5v5"/><path d="M19 5l-9 9"/></g></symbol>
+    <symbol id="ic-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M10 14l4-4"/><path d="M13 7l2-2h4v4l-2 2"/><path d="M11 17l-2 2H5v-4l2-2"/></g></symbol>
+    <symbol id="ic-play" viewBox="0 0 24 24"><polygon fill="currentColor" points="7 5 19 12 7 19"/></symbol>
+    <symbol id="ic-pause" viewBox="0 0 24 24"><g fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></g></symbol>
+    <symbol id="ic-volume" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="11 5 6 9 3 9 3 15 6 15 11 19 11 5"/><path d="M15 9v6"/><path d="M19 6v12"/></g></symbol>
+    <symbol id="ic-mute" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="11 5 6 9 3 9 3 15 6 15 11 19 11 5"/><path d="M16 9l5 6M21 9l-5 6"/></g></symbol>
+    <symbol id="ic-feed" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="5" y="3" width="14" height="18" rx="1"/><polygon fill="currentColor" stroke="none" points="10 8.5 16 12 10 15.5"/></g></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><polyline fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" points="5 12 10 17 19 7"/></symbol>
+    <symbol id="ic-select" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="16" height="16" rx="1"/><polyline points="8 12 11 15 16 9"/></g></symbol>
   </svg>
 
   <!-- Top navigation bar -->
   <header class="app-header">
     <div class="header-left">
       <!-- Desktop-only sidebar toggle; the mobile equivalent is the bottom nav "Фильтры" -->
-      <button class="btn-icon desktop-only" id="btnToggleSidebar" aria-expanded="true" aria-controls="sidebarSearch" aria-label="Свернуть панель поиска и фильтров" title="Свернуть панель поиска и фильтров (Ctrl+B)" data-i18n-title="sidebar.collapse">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      <button class="btn-icon desktop-only" id="btnToggleSidebar" aria-expanded="true" aria-controls="sidebarSearch" aria-label="Свернуть панель поиска и фильтров" data-tip="Свернуть панель (Ctrl+B)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16"/><path d="M16 9l-3 3 3 3"/></svg>
       </button>
 
-      <div class="brand" id="btnLogo">
-        <div class="brand-icon">
-          <img src="icons/favicon.png?v=13.1" alt="Booru Explorer" class="brand-logo-img">
+      <div class="brand" id="btnLogo" data-tip="На главную и сбросить фильтры">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges">
+            <rect x="2" y="5" width="7" height="5" fill="#352f29"/>
+            <rect x="2" y="4" width="7" height="1" fill="#51473d"/>
+            <rect x="9" y="6" width="2" height="1" fill="#c5b492"/>
+            <rect x="10" y="7" width="1" height="1" fill="#c5b492"/>
+            <rect x="9" y="8" width="2" height="1" fill="#c5b492"/>
+            <rect x="3" y="5" width="5" height="2" fill="#a9b665"/>
+            <rect x="4" y="2" width="1" height="1" fill="#e09658"/>
+            <rect x="6" y="1" width="1" height="2" fill="#e09658"/>
+            <rect x="1" y="10" width="9" height="1" fill="#96876d"/>
+          </svg>
         </div>
-        <span class="brand-title">Booru<span class="brand-accent">Explorer</span></span>
+        <span class="brand-title">Booru<span class="brand-accent">Exp</span></span>
       </div>
 
       <!-- Category and sorting tabs (desktop) -->
       <nav class="nav-tabs desktop-only" id="mainNavTabs">
-        <button class="nav-tab active" data-category="feed" title="Общая лента публикаций" data-i18n-title="nav.feed.title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <button class="nav-tab active" data-category="feed" data-tip="Общая лента публикаций" aria-label="Общая лента публикаций">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           <span data-i18n="nav.feed">Лента</span>
         </button>
-        <button class="nav-tab" data-category="following" title="Публикации авторов, на которых вы подписаны" data-i18n-title="nav.following.title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <button class="nav-tab" data-category="following" data-tip="Посты избранных авторов" aria-label="Подписки">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="5" y="4" width="7" height="7" rx="1"/><path d="M2 20v-4h13v4"/><polygon points="18 5 19.1 7.6 22 8 19.9 10 20.4 12.8 18 11.4 15.6 12.8 16.1 10 14 8 16.9 7.6 18 5"/></svg>
           <span data-i18n="nav.following">Подписки</span>
         </button>
-        <button class="nav-tab" data-category="recommended" title="Персональные рекомендации на основе ваших лайков" data-i18n-title="nav.recommended.title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        <button class="nav-tab" data-category="recommended" data-tip="Рекомендации по лайкам" aria-label="Для вас">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3z"/></svg>
           <span data-i18n="nav.recommended">Для вас</span>
         </button>
       </nav>
     </div>
 
-    <!-- Right side: options and settings -->
+    <!-- Right side: source switcher -> feed tools | account & utilities -->
     <div class="header-right">
-      <button class="btn-user-profile desktop-only" id="btnHeaderAuth" title="Личный кабинет" data-i18n-title="header.profile.title">
-        <div class="user-avatar-mini" id="headerUserAvatar">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        </div>
-        <span class="user-name-label desktop-only" id="headerUserName" data-i18n="header.profile">Профиль</span>
-      </button>
-
-      <!-- Notifications (Civitai-style in-app updates for followed authors) -->
-      <div class="notifications-wrapper" id="notificationsWrapper">
-        <button class="btn-icon btn-notifications" id="btnNotifications" title="Уведомления" aria-label="Уведомления" aria-expanded="false" aria-haspopup="dialog" data-i18n-title="notifications.title">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-          </svg>
-          <span class="notifications-badge" id="notificationsBadge" style="display: none;">0</span>
-        </button>
-      </div>
-
-      <div class="header-status-info" id="headerStatusBox" title="Нажмите для смены источника" data-i18n-title="header.site.title">
-        <span class="active-site-badge" id="currentSiteLabel">Danbooru</span>
+      <div class="header-status-info" id="headerStatusBox" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-label="Сменить источник" data-tip="Сменить источник">
+        <span class="active-site-badge">
+          <span id="currentSiteLabel">Danbooru</span>
+          <span class="site-badge-chevron" aria-hidden="true">▾</span>
+        </span>
         <span class="results-count desktop-only" id="resultsCount">0 постов</span>
       </div>
 
-      <button class="btn-action-shuffle" id="btnShuffleGallery" title="Перемешать посты в случайном порядке" data-i18n-title="header.shuffle.title">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.6-8.6c.8-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.4c1.3 0 2.5.6 3.3 1.7l6.6 8.6c.8 1.1 2 1.7 3.3 1.7H22"/><path d="m18 14 4 4-4 4"/></svg>
+      <button class="btn-action-shuffle" id="btnShuffleGallery" aria-label="Перемешать ленту" data-tip="Перемешать ленту">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="16" height="16" rx="1"/><rect x="7" y="7" width="2" height="2" fill="currentColor" stroke="none"/><rect x="15" y="7" width="2" height="2" fill="currentColor" stroke="none"/><rect x="11" y="11" width="2" height="2" fill="currentColor" stroke="none"/><rect x="7" y="15" width="2" height="2" fill="currentColor" stroke="none"/><rect x="15" y="15" width="2" height="2" fill="currentColor" stroke="none"/></svg>
         <span class="desktop-only" data-i18n="header.shuffle">Перемешать</span>
       </button>
 
       <!-- Batch selection mode toggle -->
-      <button class="btn-action-select desktop-only" id="btnToggleSelectMode" title="Режим выбора постов" data-i18n-title="header.selectMode.title">
+      <button class="btn-action-select desktop-only" id="btnToggleSelectMode" aria-label="Режим выбора постов" data-tip="Выбор нескольких постов">
         <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-select"/></svg>
         <span data-i18n="header.selectMode">Выбор</span>
       </button>
@@ -128,25 +116,23 @@
 
       <!-- Column switcher for desktop -->
       <div class="grid-size-selector desktop-only" id="desktopGridSizeSelector">
-        <button class="btn-size" data-cols="small" title="Мелкая сетка (много колонок)" data-i18n-title="header.gridSmall.title">
-          <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
-            <rect x="1" y="2" width="3" height="16" rx="1"/>
-            <rect x="6" y="2" width="3" height="16" rx="1"/>
-            <rect x="11" y="2" width="3" height="16" rx="1"/>
-            <rect x="16" y="2" width="3" height="16" rx="1"/>
+        <button class="btn-size" data-cols="small" aria-label="Мелкая сетка" data-tip="Мелкая сетка (3×3)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="2" y="2" width="5" height="5" rx="0.6"/><rect x="9.5" y="2" width="5" height="5" rx="0.6"/><rect x="17" y="2" width="5" height="5" rx="0.6"/>
+            <rect x="2" y="9.5" width="5" height="5" rx="0.6"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.6"/><rect x="17" y="9.5" width="5" height="5" rx="0.6"/>
+            <rect x="2" y="17" width="5" height="5" rx="0.6"/><rect x="9.5" y="17" width="5" height="5" rx="0.6"/><rect x="17" y="17" width="5" height="5" rx="0.6"/>
           </svg>
         </button>
-        <button class="btn-size active" data-cols="medium" title="Оптимальная сетка (стандарт)" data-i18n-title="header.gridMedium.title">
-          <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
-            <rect x="1.5" y="2" width="4.5" height="16" rx="1"/>
-            <rect x="7.75" y="2" width="4.5" height="16" rx="1"/>
-            <rect x="14" y="2" width="4.5" height="16" rx="1"/>
+        <button class="btn-size active" data-cols="medium" aria-label="Средняя сетка" data-tip="Средняя сетка (2×2)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/>
+            <rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>
           </svg>
         </button>
-        <button class="btn-size" data-cols="large" title="Крупная сетка (2-3 колонки)" data-i18n-title="header.gridLarge.title">
-          <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
-            <rect x="2" y="2" width="7" height="16" rx="1"/>
-            <rect x="11" y="2" width="7" height="16" rx="1"/>
+        <button class="btn-size" data-cols="large" aria-label="Крупная сетка" data-tip="Крупная сетка (2 широкие)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="2" y="4" width="9" height="16" rx="1"/>
+            <rect x="13" y="4" width="9" height="16" rx="1"/>
           </svg>
         </button>
       </div>
@@ -158,15 +144,35 @@
 
       <!-- Column switcher for mobile (1 or 2 columns) -->
       <button class="btn-icon mobile-only" id="btnMobileGridToggle" title="Переключить сетку (1/2 колонки)" data-i18n-title="header.mobileGrid.title">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       </button>
 
-      <button class="btn-icon" id="btnHeaderWiki" title="Справка и Wiki по поиску и источникам" data-i18n-title="header.wiki.title">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/><path d="M6 14h6"/></svg>
+      <span class="header-divider desktop-only" aria-hidden="true"></span>
+
+      <!-- Notifications (Civitai-style in-app updates for followed authors) -->
+      <div class="notifications-wrapper" id="notificationsWrapper">
+        <button class="btn-icon btn-notifications" id="btnNotifications" aria-label="Уведомления" aria-expanded="false" aria-haspopup="dialog" data-tip="Уведомления">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2z"/>
+            <path d="M10 18v2h4v-2"/>
+          </svg>
+          <span class="notifications-badge" id="notificationsBadge" style="display: none;">0</span>
+        </button>
+      </div>
+
+      <button class="btn-user-profile desktop-only" id="btnHeaderAuth" aria-label="Профиль" data-tip="Профиль и коллекции">
+        <div class="user-avatar-mini" id="headerUserAvatar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="8" y="4" width="8" height="8" rx="1"/><path d="M4 20v-4h16v4"/></svg>
+        </div>
+        <span class="user-name-label desktop-only" id="headerUserName" data-i18n="header.profile">Профиль</span>
       </button>
 
-      <button class="btn-icon desktop-only" id="btnSettings" title="Настройки" data-i18n-title="header.settings.title">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      <button class="btn-icon" id="btnHeaderWiki" aria-label="Справка и Wiki" data-tip="Справка и Wiki">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5"/><rect x="11" y="16" width="2" height="2" fill="currentColor" stroke="none"/></svg>
+      </button>
+
+      <button class="btn-icon desktop-only" id="btnSettings" aria-label="Настройки" data-tip="Настройки">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.5 1.5m9.8 9.8l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/><rect x="7" y="7" width="10" height="10" rx="1"/><rect x="10" y="10" width="4" height="4" fill="currentColor" stroke="none"/></svg>
       </button>
     </div>
   </header>
@@ -203,6 +209,15 @@
     </div>
   </div>
 
+  <!-- Header sources popover dropdown (desktop, fixed) -->
+  <div class="header-sources-dropdown" id="headerSourcesDropdown" style="display: none;" role="listbox" aria-label="Выбор источника">
+    <div class="header-sources-header">
+      <span data-i18n="sidebar.sources">Источники</span>
+      <span class="mono-num" id="headerSourcesCount">12</span>
+    </div>
+    <div class="header-sources-list" id="headerSourcesList"></div>
+  </div>
+
   <!-- Dimming overlay for mobile sheets and the sidebar -->
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
 
@@ -224,19 +239,20 @@
       <!-- 1. Tag search -->
       <div class="sidebar-block" id="searchBlock">
         <h3 class="sidebar-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="12" height="12" rx="1"/><path d="M16 16l4 4"/></svg>
           <span data-i18n="sidebar.searchTags">Поиск по тегам</span>
         </h3>
         <div class="sidebar-search-box">
           <div class="search-tags-wrapper" id="searchTagsWrapper">
             <input type="text" id="searchInput" class="search-input" placeholder="Введите тег (1girl, video)..." data-i18n-placeholder="sidebar.search.placeholder" autocomplete="off" spellcheck="false">
+            <kbd class="search-kbd-hint desktop-only" aria-hidden="true">/</kbd>
           </div>
           <button class="btn-clear-search" id="btnClearSearch" title="Очистить поиск" data-i18n-title="sidebar.clear.title" style="display: none;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M6 6l12 12M18 6l-12 12"/></svg>
           </button>
           <button class="btn-refresh-search" id="btnRefreshSearch" title="Обновить выдачу поиска (сброс кеша)" data-i18n-title="sidebar.refresh.title">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M20 4v5h-5M4 20v-5h5"/><path d="M5 10a7 7 0 0 1 12-3l3 2M19 14a7 7 0 0 1-12 3l-3-2"/>
             </svg>
           </button>
           <!-- Suggestions dropdown -->
@@ -245,7 +261,7 @@
 
         <!-- Search / apply-filters button -->
         <button class="btn-sidebar-search" id="btnApplySearch" title="Найти по заданным тегам и фильтрам" data-i18n-title="sidebar.searchBtn.title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="12" height="12" rx="1"/><path d="M16 16l4 4"/></svg>
           <span data-i18n="sidebar.searchBtn">Искать</span>
         </button>
       </div>
@@ -254,11 +270,11 @@
       <div class="sidebar-block" id="searchPresetsBlock">
         <div class="sidebar-title-row">
           <h3 class="sidebar-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 4h12v16l-6-4-6 4V4z"/></svg>
             <span data-i18n="sidebar.presets">Пресеты поиска</span>
           </h3>
           <button type="button" class="btn-preset-header-add" id="btnSavePreset" title="Сохранить текущие теги как пресет" data-i18n-title="sidebar.savePreset.title">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg>
             <span data-i18n="sidebar.savePresetBtn">Сохранить</span>
           </button>
         </div>
@@ -270,7 +286,7 @@
       <!-- 1.1 Post sorting -->
       <div class="sidebar-block" id="postSortBlock">
         <h3 class="sidebar-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M6 12h12M10 18h4"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
           <span data-i18n="sidebar.postSort">Сортировка</span>
         </h3>
         <div class="post-sort-toggle" id="postSortGroup">
@@ -348,47 +364,53 @@
         </div>
       </div>
 
-      <!-- 2.2.1 Video sort by duration -->
-      <div class="sidebar-block" id="videoSortBlock">
-        <h3 class="sidebar-title" data-i18n="sidebar.videoSort">Сортировка видео</h3>
-        <div class="video-sort-toggle" id="videoSortGroup">
-          <button class="video-sort-pill active" data-sort="none" title="Без сортировки по длительности" data-i18n-title="sidebar.videoSortNone.title"><span data-i18n="sidebar.videoSortNone">Обычная</span></button>
-          <button class="video-sort-pill" data-sort="longest" title="Сначала самые длинные видео" data-i18n-title="sidebar.videoSortLong.title"><span data-i18n="sidebar.videoSortLong">Длинные</span></button>
-          <button class="video-sort-pill" data-sort="shortest" title="Сначала короткие клипы" data-i18n-title="sidebar.videoSortShort.title"><span data-i18n="sidebar.videoSortShort">Короткие</span></button>
-        </div>
-      </div>
+      <!-- Secondary filters collapsed to keep Sources and Page tags reachable -->
+      <details class="cozy-disclosure sidebar-more-filters" id="sidebarMoreFilters">
+        <summary data-i18n="sidebar.moreFilters">Доп. фильтры (формы, скрытие, видео)</summary>
+        <div class="cozy-disclosure-body">
+          <!-- 2.2.1 Video sort by duration -->
+          <div class="sidebar-block" id="videoSortBlock">
+            <h3 class="sidebar-title" data-i18n="sidebar.videoSort">Сортировка видео</h3>
+            <div class="video-sort-toggle" id="videoSortGroup">
+              <button class="video-sort-pill active" data-sort="none" title="Без сортировки по длительности" data-i18n-title="sidebar.videoSortNone.title"><span data-i18n="sidebar.videoSortNone">Обычная</span></button>
+              <button class="video-sort-pill" data-sort="longest" title="Сначала самые длинные видео" data-i18n-title="sidebar.videoSortLong.title"><span data-i18n="sidebar.videoSortLong">Длинные</span></button>
+              <button class="video-sort-pill" data-sort="shortest" title="Сначала короткие клипы" data-i18n-title="sidebar.videoSortShort.title"><span data-i18n="sidebar.videoSortShort">Короткие</span></button>
+            </div>
+          </div>
 
-      <!-- 2.3 Body type / build filter -->
-      <div class="sidebar-block" id="shapesFilterBlock">
-        <h3 class="sidebar-title" data-i18n="sidebar.shapes">Формы / Типаж</h3>
-        <div class="age-filter-toggle" id="ageFilterGroup">
-          <button class="age-pill active" data-age="all" title="Все типажи и комплекции" data-i18n-title="sidebar.shapesAll.title"><span data-i18n="sidebar.shapesAll">Все</span></button>
-          <button class="age-pill" data-age="adult" title="Пышные формы, зрелые, MILF, высокие, большая грудь" data-i18n-title="sidebar.shapesAdult.title"><span data-i18n="sidebar.shapesAdult">Пышные</span></button>
-          <button class="age-pill" data-age="young" title="Миниатюрные, невысокие, petite, flat chest, лоли" data-i18n-title="sidebar.shapesYoung.title"><span data-i18n="sidebar.shapesYoung">Миниатюрные</span></button>
-        </div>
-      </div>
+          <!-- 2.3 Body type / build filter -->
+          <div class="sidebar-block" id="shapesFilterBlock">
+            <h3 class="sidebar-title" data-i18n="sidebar.shapes">Формы / Типаж</h3>
+            <div class="age-filter-toggle" id="ageFilterGroup">
+              <button class="age-pill active" data-age="all" title="Все типажи и комплекции" data-i18n-title="sidebar.shapesAll.title"><span data-i18n="sidebar.shapesAll">Все</span></button>
+              <button class="age-pill" data-age="adult" title="Пышные формы, зрелые, MILF, высокие, большая грудь" data-i18n-title="sidebar.shapesAdult.title"><span data-i18n="sidebar.shapesAdult">Пышные</span></button>
+              <button class="age-pill" data-age="young" title="Миниатюрные, невысокие, petite, flat chest, лоли" data-i18n-title="sidebar.shapesYoung.title"><span data-i18n="sidebar.shapesYoung">Миниатюрные</span></button>
+            </div>
+          </div>
 
-      <!-- 3. Content filters (furry, pregnancy, LGBT) -->
-      <div class="sidebar-block" id="contentHidingBlock">
-        <h3 class="sidebar-title" data-i18n="sidebar.hiding">Скрытие контента</h3>
-        <div class="toggles-list">
-          <label class="toggle-row" title="Скрыть фурри, антропоморфных персонажей и животных" data-i18n-title="sidebar.hideFurry.title">
-            <input type="checkbox" id="checkHideFurry" checked>
-            <span class="toggle-slider"></span>
-            <span class="toggle-name" data-i18n="sidebar.hideFurry">Скрыть фурри и антро</span>
-          </label>
-          <label class="toggle-row" title="Скрыть беременность, инфляцию и экспансию живота" data-i18n-title="sidebar.hidePregnant.title">
-            <input type="checkbox" id="checkHidePregnant" checked>
-            <span class="toggle-slider"></span>
-            <span class="toggle-name" data-i18n="sidebar.hidePregnant">Скрыть беременность</span>
-          </label>
-          <label class="toggle-row" title="Скрыть яой, бара, футанари, трап, фембой и ЛГБТ контент" data-i18n-title="sidebar.hideLgbt.title">
-            <input type="checkbox" id="checkHideLgbt" checked>
-            <span class="toggle-slider"></span>
-            <span class="toggle-name" data-i18n="sidebar.hideLgbt">Скрыть ЛГБТ</span>
-          </label>
+          <!-- 3. Content filters (furry, pregnancy, LGBT) -->
+          <div class="sidebar-block" id="contentHidingBlock">
+            <h3 class="sidebar-title" data-i18n="sidebar.hiding">Скрытие контента</h3>
+            <div class="toggles-list">
+              <label class="toggle-row" title="Скрыть фурри, антропоморфных персонажей и животных" data-i18n-title="sidebar.hideFurry.title">
+                <input type="checkbox" id="checkHideFurry" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-name" data-i18n="sidebar.hideFurry">Скрыть фурри и антро</span>
+              </label>
+              <label class="toggle-row" title="Скрыть беременность, инфляцию и экспансию живота" data-i18n-title="sidebar.hidePregnant.title">
+                <input type="checkbox" id="checkHidePregnant" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-name" data-i18n="sidebar.hidePregnant">Скрыть беременность</span>
+              </label>
+              <label class="toggle-row" title="Скрыть яой, бара, футанари, трап, фембой и ЛГБТ контент" data-i18n-title="sidebar.hideLgbt.title">
+                <input type="checkbox" id="checkHideLgbt" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-name" data-i18n="sidebar.hideLgbt">Скрыть ЛГБТ</span>
+              </label>
+            </div>
+          </div>
         </div>
-      </div>
+      </details>
 
       <!-- 4. Booru sources (desktop) -->
       <div class="sidebar-block desktop-only" id="sourcesBlock">
@@ -418,7 +440,7 @@
         <div class="profile-card">
           <div class="profile-banner">
             <button type="button" class="btn-profile-settings mobile-only" id="btnProfileSettings" title="Настройки приложения" data-i18n-title="header.settings.title">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.5 1.5m9.8 9.8l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/><rect x="7" y="7" width="10" height="10" rx="1"/><rect x="10" y="10" width="4" height="4" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
           <div class="profile-header-content">
@@ -629,14 +651,14 @@
   <nav class="mobile-bottom-nav mobile-only" id="mobileBottomNav">
     <button class="mobile-nav-item active" id="btnNavFeed" data-nav="feed" title="Лента и разделы" data-i18n-title="mobileNav.feed.title">
       <div class="nav-icon-box">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       </div>
       <span class="nav-label" id="mobileNavFeedLabel" data-i18n="mobileNav.feed">Новое</span>
     </button>
 
     <button class="mobile-nav-item" id="btnNavFilters" data-nav="filters" title="Поиск и фильтры" data-i18n-title="mobileNav.filters.title">
       <div class="nav-icon-box">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="12" height="12" rx="1"/><path d="M16 16l4 4"/></svg>
         <span class="nav-badge-dot" id="filterActiveDot" style="display: none;"></span>
       </div>
       <span class="nav-label" data-i18n="mobileNav.filters">Поиск</span>
@@ -644,14 +666,14 @@
 
     <button class="mobile-nav-item" id="btnNavSources" data-nav="sources" title="Booru Источники" data-i18n-title="mobileNav.sources.title">
       <div class="nav-icon-box">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v18"/></svg>
       </div>
       <span class="nav-label" data-i18n="mobileNav.sources">Сайты</span>
     </button>
 
     <button class="mobile-nav-item" id="btnNavProfile" data-nav="profile" title="Профиль" data-i18n-title="mobileNav.profile.title">
       <div class="nav-icon-box">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="8" y="4" width="8" height="8" rx="1"/><path d="M4 20v-4h16v4"/></svg>
       </div>
       <span class="nav-label" id="mobileNavProfileLabel" data-i18n="mobileNav.profile">Профиль</span>
     </button>
@@ -670,7 +692,7 @@
       <div class="category-cards-grid">
         <button class="category-card active" data-category="feed">
           <div class="category-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           </div>
           <div class="category-info">
             <span class="category-name" data-i18n="sheet.catFeed.name">Лента</span>
@@ -679,7 +701,7 @@
         </button>
         <button class="category-card" data-category="following">
           <div class="category-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="5" y="4" width="7" height="7" rx="1"/><path d="M2 20v-4h13v4"/><polygon points="18 5 19.1 7.6 22 8 19.9 10 20.4 12.8 18 11.4 15.6 12.8 16.1 10 14 8 16.9 7.6 18 5"/></svg>
           </div>
           <div class="category-info">
             <span class="category-name" data-i18n="sheet.catFollowing.name">Подписки</span>
@@ -688,7 +710,7 @@
         </button>
         <button class="category-card" data-category="recommended">
           <div class="category-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3z"/></svg>
           </div>
           <div class="category-info">
             <span class="category-name" data-i18n="sheet.catRecommended.name">Для вас</span>
@@ -976,6 +998,6 @@
 
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite" aria-atomic="false"></div>
 
-  <script type="module" src="dist/app.js?v=13.2"></script>
+  <script type="module" src="dist/app.js?v=14.2"></script>
 </body>
 </html>

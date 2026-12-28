@@ -264,6 +264,7 @@ export function initAutocomplete({ onSearch, onTagsChanged }) {
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       if (activeIndex >= 0 && currentSuggestions[activeIndex]) {
         selectTag(currentSuggestions[activeIndex].value, false);
       } else if (searchInput.value.trim()) {

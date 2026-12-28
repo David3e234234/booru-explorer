@@ -136,7 +136,7 @@ export function renderSimilarFilmstripSession(targetPost, options = {}) {
   if (viewerContent) viewerContent.classList.add('has-similar');
   viewerSimilarFilmstrip.style.display = 'flex';
 
-  similarFilmstripInner.innerHTML = '';
+  similarFilmstripInner.replaceChildren();
   session.renderedCount = 0;
   appendSimilarItems(targetPost, 24, options);
 }

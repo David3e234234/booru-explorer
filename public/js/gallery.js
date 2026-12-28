@@ -556,7 +556,7 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
       if (loadMoreContainer) loadMoreContainer.style.display = 'none';
       stopHoverPreview();
       resetVirtualization();
-      galleryGrid.innerHTML = '';
+      galleryGrid.replaceChildren();
       return;
     }
 
@@ -585,7 +585,7 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
           if (el.classList.contains('media-card')) detachCardObservers(el);
         });
       });
-      galleryGrid.innerHTML = '';
+      galleryGrid.replaceChildren();
       resetVirtualization();
 
       const fragment = document.createDocumentFragment();
@@ -915,8 +915,10 @@ export function initGallery({ onOpenViewer, onFavoriteToggle, onTagClick, onTagS
         <img class="media-thumb"
              src="${safeMainThumbSrc}"
              alt=""
-             loading="lazy"
+             loading="${index < 6 ? 'eager' : 'lazy'}"
+             fetchpriority="${index < 6 ? 'high' : 'auto'}"
              decoding="async"
+             ${post.width > 0 && post.height > 0 ? `width="${Number(post.width)}" height="${Number(post.height)}"` : ''}
              referrerpolicy="no-referrer"
              data-fallback="${safeDirectThumb}">
         

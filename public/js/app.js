@@ -1,16 +1,24 @@
 import {
   state,
   addSearchTag,
+  loadLocalSettings,
+  loadLocalPresets,
+  loadLocalFavorites,
+  loadLocalFavoriteAuthors,
+  loadLocalLikes,
+  loadLocalDislikes,
+  setPresets,
+  setFavorites,
+  setFavoriteAuthors,
+  setLikes,
+  setDislikes,
   loadLocalViewed,
   loadViewHistory,
   loadLocalAuth,
-  saveLocalAuth,
-  clearLocalAuth,
   recordSessionInteraction
 } from './state.js';
 import {
-  fetchPosts,
-  apiGetMe
+  fetchPosts
 } from './api.js';
 import { initAutocomplete } from './autocomplete.js';
 import { initGallery } from './gallery.js';
@@ -32,8 +40,7 @@ import {
   updateFilterActiveDot,
   updateVideoSortUI
 } from './modules/filtersUI.js';
-import { 
-  loadBooruSites, 
+import {
   initCustomSourcesModal,
   initSourcePanel,
   syncSourceSelectionUI
@@ -52,32 +59,22 @@ import {
 
 import {
   initAccountData,
-  loadUserSettings,
-  loadFavorites,
-  loadFavoriteAuthors,
-  loadAuthorAliasesMap,
-  loadLikes,
-  loadDislikes,
-  refreshAllUserData
+  loadBootstrapData
 } from './modules/accountData.js';
 import { initSearchPresets, renderPresetsList, updatePresetActiveState } from './modules/searchPresetsUI.js';
 import { initSidebarCollapse } from './modules/sidebarCollapse.js';
 import { initModalAccessibility } from './modules/modalAccessibility.js';
+import { applyCoreSettings } from './modules/settingsApplier.js';
+import { updateHeaderAuthUI } from './modules/headerAuth.js';
 
 import { setupEventListeners, initEventBindings } from './modules/eventBindings.js';
 import { performSearch, initSearchEngine } from './search/searchEngine.js';
 import { t, applyStaticTranslations } from './i18n.js';
 import {
   initLazyLoaders,
-  ensureSettingsModal,
   applySettingsToUIAndState,
   closeSettingsModal,
-  ensureAuthModal,
-  updateHeaderAuthUI,
   ensureProfileUI,
-  ensureDownloadManager,
-  ensureAliasManagerModal,
-  ensureWikiModal,
   ensureViewer,
   whenViewerLoaded,
   ensureFeed,
@@ -125,6 +122,12 @@ async function init() {
     try { history.scrollRestoration = 'manual'; } catch {}
   }
 
+  // Activate deferred overlay stylesheet without blocking first paint (CSP-safe)
+  const overlaysLink = document.getElementById('overlaysStylesheet');
+  if (overlaysLink && overlaysLink.media !== 'all') {
+    overlaysLink.media = 'all';
+  }
+
   // Apply the saved language to all static markup before anything renders
   applyStaticTranslations();
   initModalAccessibility();
@@ -165,36 +168,22 @@ async function init() {
     renderFavoriteAuthors
   });
 
-  // 1. Initialize subsystems. Token validation is fired concurrently with the
-  // data loaders: if we awaited it, a slow/dead auth endpoint would stall the
-  // first feed render. On 401/403 we drop the session and reload as anonymous.
+  // 1. Hydrate local state synchronously so the very first frame is accurate
   loadLocalAuth();
-  void (async () => {
-    if (!state.authToken) return;
-    try {
-      const me = await apiGetMe();
-      if (me && me.user) {
-        state.currentUser = me.user;
-        saveLocalAuth(state.authToken, me.user);
-        document.dispatchEvent(new CustomEvent('booru:user-changed'));
-      } else {
-        clearLocalAuth();
-        await refreshAllUserData();
-      }
-    } catch (e) {
-      if (e?.status === 401 || e?.status === 403) {
-        clearLocalAuth();
-        await refreshAllUserData();
-      } else {
-        showToast(t('auth.serverUnavailable', 'Сервер авторизации недоступен. Вход в аккаунт временно не подтвержден.'), 'error');
-      }
-    }
-    updateHeaderAuthUI();
-  })();
   updateHeaderAuthUI();
-
-  ensureAuthModal().catch(() => {});
-  ensureProfileUI().catch(() => {});
+  const localSettings = loadLocalSettings();
+  if (localSettings) applyCoreSettings(localSettings);
+  const localPresets = loadLocalPresets();
+  if (localPresets) setPresets(localPresets);
+  if (!state.currentUser) {
+    setFavorites(loadLocalFavorites() || []);
+    setFavoriteAuthors(loadLocalFavoriteAuthors() || []);
+    setLikes(loadLocalLikes() || []);
+    setDislikes(loadLocalDislikes() || []);
+    updateFavoritesBadge();
+  }
+  loadLocalViewed();
+  loadViewHistory();
 
   setAutocompleteInstance(initAutocomplete({
     onSearch: () => performSearch(true),
@@ -340,18 +329,11 @@ async function init() {
 
   initAuthorNotifSourcesModal();
 
-  ensureSettingsModal().catch(() => {});
-  ensureAliasManagerModal().catch(() => {});
-
   initCustomSourcesModal({
     onApply: () => {
       selectSite('custom');
     }
   });
-
-  ensureWikiModal().catch(() => {});
-
-  ensureDownloadManager().catch(() => {});
 
   // Paint the source panel once with the click handler; the state-driven
   // repaints below reuse the remembered handler.
@@ -360,29 +342,29 @@ async function init() {
   // 2. Set up button listeners
   setupEventListeners();
 
-  // 3. Load settings, favorites, likes, sites, and author aliases in parallel
-  await Promise.allSettled([
-    loadUserSettings(),
-    loadFavorites(),
-    loadFavoriteAuthors(),
-    loadLikes(),
-    loadDislikes(),
-    loadLocalViewed(),
-    loadViewHistory(),
-    loadAuthorAliasesMap(),
-    loadBooruSites({ onSelectSite: selectSite })
-  ]);
-
+  // 3. Restore URL state BEFORE starting network requests so the first feed is right
   updateCategoryTabsUI();
-
-  // 4. Restore search/viewer state from the URL before the initial load
   const urlParams = consumeInitialUrl();
   pendingPostId = urlParams.post || null;
   pendingFeedView = urlParams.view === 'feed';
   refreshSearchUiFromState();
 
-  // 5. Initial search
-  await performSearch(true);
+  // 4. Single /api/bootstrap request replaces 7 separate startup fetches.
+  // Anonymous users fire bootstrap and initial feed IN PARALLEL for instant LCP.
+  if (state.authToken) {
+    await loadBootstrapData();
+    if (state.currentCategory === 'profile') {
+      ensureProfileUI().then((p) => p?.renderProfile()).catch(() => {});
+    }
+    await performSearch(true);
+  } else {
+    const bootstrapPromise = loadBootstrapData();
+    if (state.currentCategory === 'profile') {
+      ensureProfileUI().then((p) => p?.renderProfile()).catch(() => {});
+    }
+    await performSearch(true);
+    void bootstrapPromise;
+  }
 
   if (pendingPostId) {
     const pid = pendingPostId;
@@ -548,10 +530,24 @@ function selectSite(siteId) {
   performSearch(true);
 }
 
+function runCategoryTransition(applyFn) {
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced && typeof document.startViewTransition === 'function') {
+    document.startViewTransition(applyFn);
+  } else {
+    applyFn();
+  }
+}
+
 function selectCategory(category) {
   if (state.currentCategory === category && category !== 'favorites') return;
-  state.currentCategory = category;
-  updateCategoryTabsUI();
+  runCategoryTransition(() => {
+    state.currentCategory = category;
+    updateCategoryTabsUI();
+  });
+  if (category === 'profile') {
+    ensureProfileUI().then((p) => p?.renderProfile()).catch(() => {});
+  }
   performSearch(true);
 }
 

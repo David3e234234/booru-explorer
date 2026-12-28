@@ -43,12 +43,7 @@ import { initNotificationSettingsControls } from './notificationsUI.js';
 
 export function applySettingsToUIAndState(s) {
   if (!s) return;
-  let theme = s.theme;
-  if (theme === 'dark' || theme === 'oled' || theme === 'midnight' || theme === 'emerald' || theme === 'nordic-frost') theme = 'kotobox';
-  else if (theme === 'light') theme = 'warm-paper';
-  else if (!['kotobox', 'tokyo-night', 'warm-paper'].includes(theme)) {
-    theme = 'kotobox';
-  }
+  const theme = 'gruvbox-olive';
   s.theme = theme;
   state.settings = { ...state.settings, ...s, theme };
   document.documentElement.setAttribute('data-theme', theme);
@@ -128,7 +123,6 @@ export function applySettingsToUIAndState(s) {
   const checkProxyVideos = document.getElementById('checkProxyVideos');
   const checkProxyDownloads = document.getElementById('checkProxyDownloads');
   const selectPreviewQuality = document.getElementById('selectPreviewQuality');
-  const selectVideoDefaultQuality = document.getElementById('selectVideoDefaultQuality');
   const checkVideoAutoplayHover = document.getElementById('checkVideoAutoplayHover');
   const checkVideoAutoplayMobile = document.getElementById('checkVideoAutoplayMobile');
   const checkVideoAutoplayViewer = document.getElementById('checkVideoAutoplayViewer');
@@ -190,9 +184,6 @@ export function applySettingsToUIAndState(s) {
   }
   if (s.previewQuality && selectPreviewQuality) {
     selectPreviewQuality.value = s.previewQuality;
-  }
-  if (s.videoDefaultQuality && selectVideoDefaultQuality) {
-    selectVideoDefaultQuality.value = s.videoDefaultQuality;
   }
   if (typeof s.videoAutoplayHover === 'boolean' && checkVideoAutoplayHover) {
     checkVideoAutoplayHover.checked = s.videoAutoplayHover;
@@ -263,20 +254,26 @@ export function applySettingsToUIAndState(s) {
 }
 
 export function switchSettingsTab(tabId) {
+  const normalizedTab = tabId === 'general' || tabId === 'search' ? 'filters'
+    : (tabId === 'proxy' ? 'network'
+      : (tabId === 'apikeys' ? 'keys'
+        : (tabId === 'storage' ? 'cache' : tabId)));
+
   document.querySelectorAll('.settings-nav-tab').forEach(btn => {
-    const isActive = btn.dataset.tab === tabId;
+    const isActive = btn.dataset.tab === normalizedTab;
     btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     if (isActive) {
       btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
   });
   document.querySelectorAll('.settings-tab-pane').forEach(pane => {
-    pane.style.display = (pane.id === `tabPane-${tabId}`) ? 'flex' : 'none';
+    pane.style.display = (pane.id === `tabPane-${normalizedTab}`) ? 'flex' : 'none';
   });
-  if (tabId === 'filters' || tabId === 'search') {
+  if (normalizedTab === 'filters') {
     renderTasteProfileUI();
   }
-  if (tabId === 'proxy') {
+  if (normalizedTab === 'network') {
     renderSiteMediaProxyUI();
   }
 }
@@ -376,8 +373,6 @@ export function openSettingsModal() {
   });
   if (selectItemsPerPage) selectItemsPerPage.value = String(state.limit || 40);
   if (selectPreviewQuality) selectPreviewQuality.value = state.settings.previewQuality || 'medium';
-  const selectVideoDefaultQualityModal = document.getElementById('selectVideoDefaultQuality');
-  if (selectVideoDefaultQualityModal) selectVideoDefaultQualityModal.value = state.settings.videoDefaultQuality || 'original';
   if (checkVideoAutoplayHover) checkVideoAutoplayHover.checked = state.settings.videoAutoplayHover !== false;
   if (checkVideoAutoplayMobile) checkVideoAutoplayMobile.checked = state.settings.videoAutoplayMobile !== false;
   if (checkVideoAutoplayViewer) checkVideoAutoplayViewer.checked = state.settings.videoAutoplayViewer !== false;
@@ -418,10 +413,10 @@ export function openSettingsModal() {
   // Update per-site sort tags
   loadTempSiteSortTags();
 
-  // Open the General tab by default
+  // Open the compact Filters tab by default
   loadTempSiteMediaProxy();
   renderSiteMediaProxyUI();
-  switchSettingsTab('general');
+  switchSettingsTab('filters');
 
   if (settingsModal && settingsModal.style.display !== 'none') return;
   if (settingsModal) settingsModal.style.display = 'flex';
@@ -482,11 +477,22 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
   ensureSettingsMarkup();
   bindPwaInstallControls();
   initNotificationSettingsControls();
-  const btnSettings = document.getElementById('btnSettings');
   const btnCloseSettings = document.getElementById('btnCloseSettings');
   const settingsBackdrop = document.getElementById('settingsBackdrop');
   const btnSaveSettings = document.getElementById('btnSaveSettings');
   const btnResetSettings = document.getElementById('btnResetSettings');
+  const btnManageDiscoveredAliases = document.getElementById('btnManageDiscoveredAliases');
+
+  if (btnManageDiscoveredAliases) {
+    btnManageDiscoveredAliases.addEventListener('click', () => {
+      import('./aliasManagerModal.js')
+        .then((m) => {
+          m.initDiscoveredAliasesModal();
+          m.openDiscoveredAliasesModal();
+        })
+        .catch(() => {});
+    });
+  }
 
   // Tab switching
   document.querySelectorAll('.settings-nav-tab').forEach(tabBtn => {
@@ -496,9 +502,6 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
     });
   });
 
-  const btnProfileSettings = document.getElementById('btnProfileSettings');
-  if (btnSettings) btnSettings.addEventListener('click', openSettingsModal);
-  if (btnProfileSettings) btnProfileSettings.addEventListener('click', openSettingsModal);
   if (btnCloseSettings) btnCloseSettings.addEventListener('click', closeSettingsModal);
   if (settingsBackdrop) settingsBackdrop.addEventListener('click', closeSettingsModal);
 
@@ -509,18 +512,6 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
   initStorageBackup({ applySettingsToUIAndState, onDataImported, onUpdateFavoritesBadge });
   initCredentialTests();
   initProxyTests();
-
-  document.querySelectorAll('.btn-theme[data-theme-val]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.btn-theme[data-theme-val]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const themeVal = btn.dataset.themeVal || 'kotobox';
-      document.documentElement.setAttribute('data-theme', themeVal);
-      syncThemeColor();
-      state.settings.theme = themeVal;
-      saveLocalSettings(state.settings);
-    });
-  });
 
   // Language switcher: applies instantly and persists in localStorage (i18n.setLang)
   document.querySelectorAll('#langOptions .btn-theme').forEach(btn => {
@@ -537,12 +528,10 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
 
   if (btnSaveSettings) {
     btnSaveSettings.addEventListener('click', async () => {
-      const activeThemeBtn = document.querySelector('.btn-theme[data-theme-val].active');
-      const theme = activeThemeBtn ? activeThemeBtn.dataset.themeVal : 'kotobox';
+      const theme = 'gruvbox-olive';
 
       const selectItemsPerPage = document.getElementById('selectItemsPerPage');
       const selectPreviewQuality = document.getElementById('selectPreviewQuality');
-      const selectVideoDefaultQuality = document.getElementById('selectVideoDefaultQuality');
       const checkVideoAutoplayHover = document.getElementById('checkVideoAutoplayHover');
       const checkVideoAutoplayMobile = document.getElementById('checkVideoAutoplayMobile');
       const checkVideoAutoplayViewer = document.getElementById('checkVideoAutoplayViewer');
@@ -625,7 +614,6 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
         theme,
         itemsPerPage: itemsPerPageVal,
         previewQuality: previewQualityVal,
-        videoDefaultQuality: selectVideoDefaultQuality ? selectVideoDefaultQuality.value : 'original',
         videoAutoplayHover: videoAutoplayHoverVal,
         videoAutoplayMobile: videoAutoplayMobileVal,
         videoAutoplayViewer: videoAutoplayViewerVal,
@@ -773,8 +761,6 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
       if (selectTgInterval) selectTgInterval.value = 'daily';
       if (telegramBackupForm) telegramBackupForm.classList.add('is-disabled');
       if (selectPreviewQuality) selectPreviewQuality.value = 'medium';
-      const selectVideoDefaultQualityReset = document.getElementById('selectVideoDefaultQuality');
-      if (selectVideoDefaultQualityReset) selectVideoDefaultQualityReset.value = 'original';
       if (checkVideoAutoplayHover) checkVideoAutoplayHover.checked = true;
       if (checkVideoAutoplayMobile) checkVideoAutoplayMobile.checked = true;
       if (checkVideoAutoplayViewer) checkVideoAutoplayViewer.checked = true;

@@ -52,7 +52,6 @@ export function initWikiModal({ onSelectTag, onSwitchSite }) {
   }
 
   // Event Listeners
-  btnHeaderWiki?.addEventListener('click', () => openWiki('tag-basics'));
   btnClose?.addEventListener('click', closeWiki);
   document.getElementById('btnUnderstandWikiModal')?.addEventListener('click', closeWiki);
 
@@ -118,6 +117,8 @@ export function initWikiModal({ onSelectTag, onSwitchSite }) {
 
   return {
     open: openWiki,
-    close: closeWiki
+    openWiki,
+    close: closeWiki,
+    closeWiki
   };
 }

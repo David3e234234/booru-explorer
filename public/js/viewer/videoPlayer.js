@@ -41,8 +41,7 @@ function formatTime(seconds) {
 }
 
 export function createVideoPlayer(currentPost, { state, getProxiedUrl, abortRef, blobRef, resolvedVideoPromise = null }) {
-  const defaultPrefQuality = state.settings?.videoDefaultQuality || 'original';
-  let activeQuality = defaultPrefQuality; // 'original', '720p', '480p'
+  let activeQuality = 'original'; // 'original', '720p', '480p'
 
   const getBaseOriginal = () => currentPost.fileUrl || currentPost.sampleUrl || '';
 

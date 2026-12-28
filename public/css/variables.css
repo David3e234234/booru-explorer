@@ -1,208 +1,126 @@
 /* ============================================================
-   Booru Explorer — "Collector's Cabinet"
-   Palette: dark espresso + desk-lamp amber.
-   Fonts: Fraunces (signage/labels), Plus Jakarta Sans (UI),
-   JetBrains Mono (catalog numbers and counters).
+   Booru Explorer — "Gruvbox Олива" Cozy Pixel Lounge
+   Matte warm chestnut surfaces, muted olive-lime accent,
+   warm ochre secondary, dusty berry hearts, crisp 2px borders.
+   Strictly ZERO neon, ZERO backlight glow, ZERO cold grays.
    ============================================================ */
 
-:root,
-[data-theme="kotobox"] {
-  --bg-main: #14110d;
-  --bg-surface: #1c1813;
-  --bg-surface-elevated: #262019;
-  --bg-surface-hover: #332a20;
+@layer tokens, base, layout, components, overlays, utilities;
 
-  /* Utility aliases (used by components) */
-  --bg-base: var(--bg-main);
-  --bg-page: var(--bg-main);
-  --bg-card: var(--bg-surface);
-  --bg-secondary: var(--bg-surface);
-  --bg-surface-raised: var(--bg-surface-elevated);
-  --bg-hover: var(--bg-surface-hover);
-  --border-light: var(--border-subtle);
-  --accent: var(--accent-primary);
-  --accent-contrast: var(--text-inverse);
-  --font-sans: var(--font-main);
+@layer tokens {
+  :root,
+  [data-theme="gruvbox-olive"] {
+    color-scheme: dark;
 
-  --border-subtle: rgba(229, 169, 104, 0.09);
-  --border-medium: rgba(229, 169, 104, 0.2);
-  --border-focus: rgba(229, 169, 104, 0.6);
-  --focus-ring: 0 0 0 2px rgba(229, 169, 104, 0.32);
+    /* Core matte surfaces */
+    --bg-main: #1d1b18;
+    --bg-surface: #282420;
+    --bg-surface-elevated: #352f29;
+    --bg-surface-hover: #423a32;
 
-  --text-primary: #f7efe2;
-  --text-secondary: #d8c9b4;
-  --text-muted: #99897a;
-  --text-inverse: #14110d;
+    /* Compatibility aliases */
+    --bg-base: var(--bg-main);
+    --bg-page: var(--bg-main);
+    --bg-card: var(--bg-surface);
+    --bg-secondary: var(--bg-surface);
+    --bg-surface-raised: var(--bg-surface-elevated);
+    --bg-hover: var(--bg-surface-hover);
+    --border-light: var(--border-subtle);
+    --border-color: var(--border-medium);
+    --accent: var(--accent-primary);
+    --accent-contrast: var(--text-inverse);
+    --font-sans: var(--font-main);
 
-  --accent-primary: #e5a968;
-  --accent-primary-hover: #d2924a;
-  --accent-primary-subtle: rgba(229, 169, 104, 0.14);
-  /* Barely-there amber tonal shift, for solid accents only */
-  --gradient-accent: linear-gradient(160deg, #edb87b, #d2924a);
+    /* Crisp matte borders (no translucent glow) */
+    --border-subtle: #3b342c;
+    --border-medium: #51473d;
+    --border-strong: #665a4d;
+    --border-focus: #a9b665;
+    --focus-ring: 0 0 0 2px #a9b665;
 
-  --accent-danger: #fb7185;
-  --accent-danger-subtle: rgba(251, 113, 133, 0.14);
+    /* Warm parchment typography */
+    --text-primary: #ebdbb2;
+    --text-secondary: #c5b492;
+    --text-muted: #96876d;
+    --text-inverse: #1d2010;
 
-  --accent-warning: #fbbf24;
-  --accent-warning-subtle: rgba(251, 191, 36, 0.14);
+    /* Primary matte olive-lime accent */
+    --accent-primary: #a9b665;
+    --accent-primary-hover: #bac774;
+    --accent-primary-subtle: #333524;
+    --accent-warm: #e09658;
+    --accent-warm-subtle: #3c2e22;
+    --gradient-accent: linear-gradient(180deg, #b3c06e, #9aa858);
 
-  --accent-success: #34d399;
-  --accent-success-subtle: rgba(52, 211, 153, 0.14);
+    /* Semantic statuses */
+    --accent-danger: #d9726c;
+    --accent-danger-subtle: #3b2625;
+    --accent-warning: #d8a657;
+    --accent-warning-subtle: #3a3020;
+    --accent-success: #89b482;
+    --accent-success-subtle: #283428;
 
-  /* Functional color coding of tag categories (booru convention) */
-  --tag-general: #38bdf8;
-  --tag-general-bg: rgba(56, 189, 248, 0.12);
+    /* Harmonized matte Gruvbox tag categories */
+    --tag-general: #7daea3;
+    --tag-general-bg: rgba(125, 174, 163, 0.14);
 
-  --tag-artist: #fb7185;
-  --tag-artist-bg: rgba(251, 113, 133, 0.14);
+    --tag-artist: #ea6962;
+    --tag-artist-bg: rgba(234, 105, 98, 0.14);
 
-  --tag-assistant: #fb923c;
-  --tag-assistant-bg: rgba(251, 146, 60, 0.14);
+    --tag-assistant: #e78a4e;
+    --tag-assistant-bg: rgba(231, 138, 78, 0.14);
 
-  --tag-character: #34d399;
-  --tag-character-bg: rgba(52, 211, 153, 0.14);
+    --tag-character: #a9b665;
+    --tag-character-bg: rgba(169, 182, 101, 0.15);
 
-  --tag-copyright: #c084fc;
-  --tag-copyright-bg: rgba(192, 132, 252, 0.14);
+    --tag-copyright: #d3869b;
+    --tag-copyright-bg: rgba(211, 134, 155, 0.14);
 
-  --tag-meta: #f59e0b;
-  --tag-meta-bg: rgba(245, 158, 11, 0.14);
+    --tag-meta: #d8a657;
+    --tag-meta-bg: rgba(216, 166, 87, 0.14);
 
-  /* Radii: precise joinery geometry, no pill shapes everywhere */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 18px;
-  --radius-full: 9999px;
+    /* Pixel-lounge tactile radii */
+    --radius-sm: 4px;
+    --radius-md: 4px;
+    --radius-lg: 6px;
+    --radius-xl: 8px;
+    --radius-full: 9999px;
 
-  /* Shadow marks elevation above the plane, not decoration */
-  --shadow-sm: 0 1px 2px rgba(10, 8, 5, 0.5);
-  --shadow-md: 0 6px 16px -6px rgba(10, 8, 5, 0.55);
-  --shadow-lg: 0 16px 36px -8px rgba(10, 8, 5, 0.72);
-  --shadow-viewer: 0 24px 60px -12px rgba(5, 4, 2, 0.9);
+    /* Hard matte offset shadows (zero blur glow) */
+    --shadow-hard: #12100e;
+    --shadow-sm: 2px 2px 0 var(--shadow-hard);
+    --shadow-md: 3px 3px 0 var(--shadow-hard);
+    --shadow-lg: 4px 4px 0 var(--shadow-hard);
+    --shadow-viewer: 0 18px 40px rgba(10, 9, 8, 0.85);
 
-  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    /* Scrollbars */
+    --scrollbar-thumb: #51473d;
+    --scrollbar-track: transparent;
 
-  --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-normal: 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    /* Typography */
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
 
-  --mobile-nav-height: 60px;
-  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-area-top: env(safe-area-inset-top, 0px);
-  --z-mobile-nav: 200;
-  --z-drawer-backdrop: 290;
-  --z-drawer: 300;
-  --z-modal: 400;
-  --z-toast: 500;
-}
+    --transition-fast: 0.11s ease;
+    --transition-normal: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
-/* Tokyo Night: purple-black nocturne with a coral accent */
-[data-theme="tokyo-night"] {
-  --bg-main: #0d0b16;
-  --bg-surface: #151226;
-  --bg-surface-elevated: #1e1a33;
-  --bg-surface-hover: #2a2447;
-
-  --border-subtle: rgba(232, 121, 249, 0.09);
-  --border-medium: rgba(232, 121, 249, 0.18);
-  --border-focus: rgba(244, 63, 94, 0.6);
-  --focus-ring: 0 0 0 2px rgba(244, 63, 94, 0.35);
-
-  --text-primary: #f6f2ff;
-  --text-secondary: #cbbef0;
-  --text-muted: #9089ad;
-  --text-inverse: #0d0b16;
-
-  --accent-primary: #f43f5e;
-  --accent-primary-hover: #e11d48;
-  --accent-primary-subtle: rgba(244, 63, 94, 0.15);
-  --gradient-accent: linear-gradient(160deg, #fb5a77, #e11d48);
-
-  --accent-danger: #ff4d6d;
-  --accent-danger-subtle: rgba(255, 77, 109, 0.15);
-
-  --accent-warning: #fcd34d;
-  --accent-warning-subtle: rgba(252, 211, 77, 0.15);
-
-  --accent-success: #2dd4bf;
-  --accent-success-subtle: rgba(45, 212, 191, 0.15);
-
-  --tag-general: #a5b4fc;
-  --tag-general-bg: rgba(165, 180, 252, 0.12);
-
-  --tag-artist: #fb7185;
-  --tag-artist-bg: rgba(251, 113, 133, 0.15);
-
-  --tag-assistant: #f97316;
-  --tag-assistant-bg: rgba(249, 115, 22, 0.15);
-
-  --tag-character: #2dd4bf;
-  --tag-character-bg: rgba(45, 212, 191, 0.15);
-
-  --tag-copyright: #e879f9;
-  --tag-copyright-bg: rgba(232, 121, 249, 0.15);
-
-  --tag-meta: #fcd34d;
-  --tag-meta-bg: rgba(252, 211, 77, 0.15);
-}
-
-/* Manuscript: daytime variant with warm paper and ochre ink */
-[data-theme="warm-paper"] {
-  --bg-main: #f3eee4;
-  --bg-surface: #fbf8f1;
-  --bg-surface-elevated: #ede4d3;
-  --bg-surface-hover: #e0d5bf;
-
-  --border-subtle: rgba(70, 50, 30, 0.09);
-  --border-medium: rgba(70, 50, 30, 0.18);
-  --border-focus: rgba(180, 83, 9, 0.55);
-  --focus-ring: 0 0 0 2px rgba(180, 83, 9, 0.28);
-
-  --text-primary: #241d15;
-  --text-secondary: #57493b;
-  --text-muted: #6f6154;
-  --text-inverse: #ffffff;
-
-  --accent-primary: #b45309;
-  --accent-primary-hover: #92400e;
-  --accent-primary-subtle: rgba(180, 83, 9, 0.11);
-  --gradient-accent: linear-gradient(160deg, #c96a0c, #9a4a07);
-
-  --accent-danger: #c2344a;
-  --accent-danger-subtle: rgba(194, 52, 74, 0.11);
-
-  --accent-warning: #a16207;
-  --accent-warning-subtle: rgba(161, 98, 7, 0.12);
-
-  --accent-success: #047857;
-  --accent-success-subtle: rgba(4, 120, 87, 0.11);
-
-  --tag-general: #1d6fa5;
-  --tag-general-bg: rgba(29, 111, 165, 0.1);
-
-  --tag-artist: #c2344a;
-  --tag-artist-bg: rgba(194, 52, 74, 0.1);
-
-  --tag-assistant: #ea580c;
-  --tag-assistant-bg: rgba(234, 88, 12, 0.1);
-
-  --tag-character: #047857;
-  --tag-character-bg: rgba(4, 120, 87, 0.1);
-
-  --tag-copyright: #7e22ce;
-  --tag-copyright-bg: rgba(126, 34, 206, 0.1);
-
-  --tag-meta: #b45309;
-  --tag-meta-bg: rgba(180, 83, 9, 0.1);
-
-  --shadow-sm: 0 1px 3px rgba(60, 40, 20, 0.07);
-  --shadow-md: 0 5px 14px -5px rgba(60, 40, 20, 0.14);
-  --shadow-lg: 0 14px 30px -8px rgba(60, 40, 20, 0.2);
-  --shadow-viewer: 0 25px 55px -12px rgba(40, 25, 10, 0.42);
+    --mobile-nav-height: 60px;
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --z-mobile-nav: 200;
+    --z-drawer-backdrop: 290;
+    --z-drawer: 300;
+    --z-modal: 400;
+    --z-toast: 500;
+  }
 }
 
 .mobile-only {
   display: none !important;
+}
+
+.mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }

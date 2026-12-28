@@ -1,15 +1,11 @@
-const CACHE_NAME = 'booru-explorer-v13.2';
+const CACHE_NAME = 'booru-explorer-v14.2';
 const MEDIA_CACHE = 'booru-media-v2';
 const MAX_MEDIA_ENTRIES = 400;
 const MAX_CACHED_MEDIA_BYTES = 3 * 1024 * 1024;
 const MAX_TOTAL_MEDIA_BYTES = 64 * 1024 * 1024;
 
-// Placeholder for respondWith: without it a network or stream abort crashes the SW with "unexpected error"
 const offlineResponse = () => new Response(null, { status: 504, statusText: 'Gateway Timeout' });
 
-// respondWith must NEVER reject: an AbortError or stream teardown inside the
-// handler otherwise surfaces as "ServiceWorker caught an unexpected error"
-// and leaves the page with dead handlers and a spinning loader.
 async function safeRespond(request, strategy) {
   try {
     return await strategy();
@@ -22,7 +18,7 @@ async function safeRespond(request, strategy) {
     try {
       const cached = await caches.match(request);
       if (cached) return cached;
-    } catch (_) { /* ignore */ }
+    } catch (_) {}
     return offlineResponse();
   }
 }
@@ -30,30 +26,20 @@ async function safeRespond(request, strategy) {
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json?v=13.2',
-  '/css/variables.css?v=13.2',
-  '/css/main.css?v=13.2',
-  '/css/components.css?v=13.2',
-  '/css/settings.css?v=13.2',
-  '/css/authors.css?v=13.2',
-  '/css/profile.css?v=13.2',
-  '/css/viewer.css?v=13.2',
-  '/css/archive-inspect.css?v=13.2',
-  '/css/feed.css?v=13.2',
-  '/css/notifications.css?v=13.2',
-  '/dist/app.js?v=13.2',
-  '/icons/favicon.png?v=13.2',
+  '/manifest.json?v=14.2',
+  '/dist/app.css?v=14.2',
+  '/dist/overlays.css?v=14.2',
+  '/dist/app.js?v=14.2',
+  '/icons/favicon.png?v=14.2',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/maskable-512.png',
-  '/icons/apple-touch-icon.png?v=13.2'
+  '/icons/apple-touch-icon.png?v=14.2'
 ];
 
-// Install the Service Worker and precache the App Shell
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[ServiceWorker] Кэширование App Shell:', CACHE_NAME);
       return cache.addAll(STATIC_ASSETS).catch(err => {
         console.warn('[ServiceWorker] Не удалось закэшировать часть ресурсов:', err);
       });
@@ -61,14 +47,12 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activation and cleanup of old cache versions
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME && key !== MEDIA_CACHE) {
-            console.log('[ServiceWorker] Удаление устаревшего кэша:', key);
             return caches.delete(key);
           }
         })
@@ -77,7 +61,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Media cache cap: LRU by key order (oldest evicted first)
 let trimMediaCacheTimer = null;
 let mediaEntryCount = 0;
 
@@ -121,7 +104,6 @@ function isCacheableMediaResponse(response) {
   return Number.isFinite(len) && len > 0 && len <= MAX_CACHED_MEDIA_BYTES;
 }
 
-// Cache put that never rejects (body may already be consumed on abort)
 function putSafe(cache, request, response) {
   try {
     const resClone = response.clone();
@@ -131,15 +113,11 @@ function putSafe(cache, request, response) {
   }
 }
 
-// Intercept requests
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-
-  // Skip non-GET requests and third-party API calls
   if (event.request.method !== 'GET') return;
 
-  // Proxied thumbnails are immutable (key = md5 of URL) — Cache First,
-  // so the gallery opens instantly and works offline
+  // Proxied thumbnails are immutable — Cache First
   if (
     url.origin === self.location.origin &&
     (url.pathname.startsWith('/api/proxy') || url.pathname === '/api/video-thumbnail')
@@ -164,9 +142,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache Favorites (/api/favorites) and search results (/api/posts) requests:
-  // Network First with a fallback to the last successful response for offline viewing.
-  // Never cache authenticated/account-specific requests in the shared URL-keyed cache.
+  // Anonymous feeds/favorites: Network First with offline fallback
   if (url.pathname === '/api/favorites' || url.pathname === '/api/posts') {
     const hasAuth = event.request.headers.has('authorization') || event.request.headers.has('x-booru-auth');
     event.respondWith(safeRespond(event.request, async () => {
@@ -189,9 +165,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network First for app static files (HTML, CSS, JS, SVG, JSON)
+  // Versioned static bundles and hashed chunks are immutable — Cache First!
+  const isSameOrigin = url.origin === self.location.origin;
+  const isImmutableAsset = isSameOrigin && (
+    url.pathname.startsWith('/dist/chunks/') ||
+    ((url.searchParams.has('v') && url.searchParams.get('v') !== '') &&
+      (url.pathname.endsWith('.css') || url.pathname.endsWith('.js') || url.pathname.endsWith('.png') || url.pathname.endsWith('.json')))
+  );
+  if (isImmutableAsset) {
+    event.respondWith(safeRespond(event.request, async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      const networkResponse = await fetch(event.request);
+      if (networkResponse && networkResponse.ok && networkResponse.status === 200) {
+        putSafe(cache, event.request, networkResponse);
+      }
+      return networkResponse;
+    }));
+    return;
+  }
+
+  // HTML documents and unversioned shell files: Network First
   if (
-    url.origin === self.location.origin &&
+    isSameOrigin &&
     (url.pathname === '/' ||
      url.pathname.endsWith('.html') ||
      url.pathname.endsWith('.css') ||
@@ -218,13 +215,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip non-cacheable API endpoints entirely — they are never stored in the cache,
-  // so intercepting them only adds overhead per request.
-  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
+  if (isSameOrigin && url.pathname.startsWith('/api/')) {
     return;
   }
 
-  // For all other requests (video, proxy, etc.): direct network request with cache fallback
   event.respondWith(safeRespond(event.request, async () => {
     try {
       return await fetch(event.request);

@@ -16,9 +16,12 @@ import {
   setLikes,
   setDislikes,
   setPresets,
-  setAuthorAliases
+  setAuthorAliases,
+  saveLocalAuth,
+  clearLocalAuth
 } from '../state.js';
 import {
+  fetchBootstrap,
   fetchSettings,
   saveSettings,
   fetchFavorites,
@@ -28,6 +31,8 @@ import {
   fetchAliasesMap
 } from '../api.js';
 import { renderPresetsList, updatePresetActiveState } from './searchPresetsUI.js';
+import { updateHeaderAuthUI } from './headerAuth.js';
+import { syncSourceSelectionUI } from './navigationUI.js';
 
 // Monotonic token: account data responses from a superseded session are discarded
 let accountGeneration = 0;
@@ -46,6 +51,128 @@ export function initAccountData(d) {
   deps = { ...deps, ...d };
 }
 
+async function mergeAndApplyServerSettings(serverSettings) {
+  const local = loadLocalSettings() || {};
+  let merged;
+  let shouldSyncToServer = false;
+
+  if (state.currentUser) {
+    merged = { ...state.settings, ...serverSettings };
+    for (const field of SECRET_SETTING_FIELDS) {
+      const serverVal = serverSettings[field];
+      const localVal = local[field];
+      if (serverVal && String(serverVal).trim() !== '') {
+        merged[field] = serverVal;
+      } else if (localVal && String(localVal).trim() !== '') {
+        merged[field] = localVal;
+        shouldSyncToServer = true;
+      }
+    }
+
+    const proxyFields = SECRET_SETTING_FIELDS.filter(f => f.endsWith('Proxy'));
+    for (const field of proxyFields) {
+      const serverVal = serverSettings[field];
+      const localVal = local[field];
+      if (serverVal && String(serverVal).trim() !== '') {
+        merged[field] = serverVal;
+      } else if (localVal && String(localVal).trim() !== '') {
+        merged[field] = localVal;
+        shouldSyncToServer = true;
+      }
+    }
+
+    const serverPresets = Array.isArray(serverSettings.searchPresets) ? serverSettings.searchPresets : null;
+    const localPresets = loadLocalPresets() || [];
+    if (serverPresets && serverPresets.length > 0) {
+      merged.searchPresets = serverPresets;
+      setPresets(serverPresets);
+    } else if (localPresets.length > 0 && (!serverPresets || serverPresets.length === 0)) {
+      merged.searchPresets = localPresets;
+      setPresets(localPresets);
+      shouldSyncToServer = true;
+    } else if (serverPresets && serverPresets.length === 0) {
+      merged.searchPresets = [];
+      setPresets([]);
+    }
+  } else {
+    merged = { ...serverSettings, ...local };
+    const localPresets = loadLocalPresets() || [];
+    if (localPresets.length > 0) {
+      merged.searchPresets = localPresets;
+      setPresets(localPresets);
+    }
+  }
+
+  await deps.applySettingsToUIAndState(merged);
+  saveLocalSettings(merged);
+  renderPresetsList();
+  updatePresetActiveState();
+
+  if (shouldSyncToServer && state.currentUser) {
+    saveSettings(merged).catch(() => {});
+  }
+}
+
+export async function hydrateFromBootstrap(data, generation = accountGeneration) {
+  if (!data || !data.success || generation !== accountGeneration) return false;
+
+  if (Array.isArray(data.sites) && data.sites.length > 0) {
+    state.sites = data.sites;
+    syncSourceSelectionUI({ force: true });
+  }
+
+  if (data.aliasesMap && typeof data.aliasesMap === 'object') {
+    setAuthorAliases(data.aliasesMap);
+  }
+
+  if (data.user && data.user.id) {
+    state.currentUser = data.user;
+    if (state.authToken) saveLocalAuth(state.authToken, data.user);
+    document.dispatchEvent(new CustomEvent('booru:user-changed'));
+  } else if (state.authToken) {
+    // Token was rejected or expired
+    clearLocalAuth();
+    document.dispatchEvent(new CustomEvent('booru:user-changed'));
+  }
+  updateHeaderAuthUI();
+
+  if (data.settings && typeof data.settings === 'object') {
+    await mergeAndApplyServerSettings(data.settings);
+  }
+
+  if (state.currentUser) {
+    setFavorites(Array.isArray(data.favorites) ? data.favorites : []);
+    setFavoriteAuthors(Array.isArray(data.favoriteAuthors) ? data.favoriteAuthors : []);
+    setLikes(Array.isArray(data.likes) ? data.likes : []);
+    setDislikes(Array.isArray(data.dislikes) ? data.dislikes : []);
+  } else {
+    setFavorites(loadLocalFavorites() || []);
+    setFavoriteAuthors(loadLocalFavoriteAuthors() || []);
+    setLikes(loadLocalLikes() || []);
+    setDislikes(loadLocalDislikes() || []);
+  }
+  deps.updateFavoritesBadge();
+  return true;
+}
+
+export async function loadBootstrapData(generation = accountGeneration) {
+  try {
+    const data = await fetchBootstrap();
+    return await hydrateFromBootstrap(data, generation);
+  } catch (err) {
+    console.warn('[Bootstrap] Fallback на раздельные запросы:', err?.message || err);
+    await Promise.allSettled([
+      loadUserSettings(generation),
+      loadFavorites(generation),
+      loadFavoriteAuthors(generation),
+      loadLikes(generation),
+      loadDislikes(generation),
+      loadAuthorAliasesMap()
+    ]);
+    return false;
+  }
+}
+
 export async function loadUserSettings(generation = accountGeneration) {
   try {
     const local = loadLocalSettings() || {};
@@ -54,73 +181,7 @@ export async function loadUserSettings(generation = accountGeneration) {
     }
     const data = await fetchSettings();
     if (generation !== accountGeneration) return;
-    const serverSettings = data?.settings || {};
-
-    let merged;
-    let shouldSyncToServer = false;
-
-    if (state.currentUser) {
-      // Authenticated user: server settings are authoritative, never wipe them out with empty local values
-      merged = { ...state.settings, ...serverSettings };
-
-      // Ensure that credentials in SECRET_SETTING_FIELDS from server are preserved,
-      // and any non-empty local credentials the server account is missing get migrated
-      for (const field of SECRET_SETTING_FIELDS) {
-        const serverVal = serverSettings[field];
-        const localVal = local[field];
-        if (serverVal && String(serverVal).trim() !== '') {
-          merged[field] = serverVal;
-        } else if (localVal && String(localVal).trim() !== '') {
-          merged[field] = localVal;
-          shouldSyncToServer = true;
-        }
-      }
-
-      // Also transfer any proxy settings that the account is missing
-      const proxyFields = SECRET_SETTING_FIELDS.filter(f => f.endsWith('Proxy'));
-      for (const field of proxyFields) {
-        const serverVal = serverSettings[field];
-        const localVal = local[field];
-        if (serverVal && String(serverVal).trim() !== '') {
-          merged[field] = serverVal;
-        } else if (localVal && String(localVal).trim() !== '') {
-          merged[field] = localVal;
-          shouldSyncToServer = true;
-        }
-      }
-
-      // Search presets synchronization
-      const serverPresets = Array.isArray(serverSettings.searchPresets) ? serverSettings.searchPresets : null;
-      const localPresets = loadLocalPresets() || [];
-      if (serverPresets && serverPresets.length > 0) {
-        merged.searchPresets = serverPresets;
-        setPresets(serverPresets);
-      } else if (localPresets.length > 0 && (!serverPresets || serverPresets.length === 0)) {
-        merged.searchPresets = localPresets;
-        setPresets(localPresets);
-        shouldSyncToServer = true;
-      } else if (serverPresets && serverPresets.length === 0) {
-        merged.searchPresets = [];
-        setPresets([]);
-      }
-    } else {
-      // Anonymous / logged out: local settings override server defaults
-      merged = { ...serverSettings, ...local };
-      const localPresets = loadLocalPresets() || [];
-      if (localPresets.length > 0) {
-        merged.searchPresets = localPresets;
-        setPresets(localPresets);
-      }
-    }
-
-    await deps.applySettingsToUIAndState(merged);
-    saveLocalSettings(merged);
-    renderPresetsList();
-    updatePresetActiveState();
-
-    if (shouldSyncToServer && state.currentUser) {
-      saveSettings(merged).catch(() => {});
-    }
+    await mergeAndApplyServerSettings(data?.settings || {});
   } catch (err) {
     console.error('Ошибка настроек:', err);
   }

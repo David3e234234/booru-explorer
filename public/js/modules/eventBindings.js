@@ -10,7 +10,8 @@ import {
   getGalleryInstance,
   getAutocompleteInstance,
   openSettingsModal,
-  closeSettingsModal
+  closeSettingsModal,
+  openWikiModal
 } from './lazyLoader.js';
 import { ensurePawchiveServiceOptions, ensureKemonoServiceOptions } from './serviceOptions.js';
 import { applyCurrentSiteUi } from './siteSelectionUI.js';
@@ -33,6 +34,7 @@ import { closeAllDrawers, openDrawer } from './drawers.js';
 import { showToast, haptic } from './uiUtils.js';
 import { switchFavoritesSubTab } from './favoriteAuthorsUI.js';
 import { initNotifications } from './notificationsUI.js';
+import { toggleHeaderSourcesDropdown, closeHeaderSourcesDropdown } from './navigationUI.js';
 import { t } from '../i18n.js';
 
 // app.js-owned actions, wired at boot
@@ -502,13 +504,32 @@ export function setupEventListeners() {
   }
 
   if (headerStatusBox) {
-    headerStatusBox.addEventListener('click', () => {
+    const handleHeaderSourceToggle = (e) => {
+      e.stopPropagation();
       haptic(15);
       if (window.innerWidth <= 800) {
+        closeHeaderSourcesDropdown();
         openDrawer(sourcesSheet);
+      } else {
+        toggleHeaderSourcesDropdown(headerStatusBox);
+      }
+    };
+    headerStatusBox.addEventListener('click', handleHeaderSourceToggle);
+    headerStatusBox.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleHeaderSourceToggle(e);
       }
     });
   }
+
+  document.addEventListener('click', (e) => {
+    const dropdown = document.getElementById('headerSourcesDropdown');
+    if (!dropdown || dropdown.style.display === 'none') return;
+    if (dropdown.contains(e.target)) return;
+    if (headerStatusBox && headerStatusBox.contains(e.target)) return;
+    closeHeaderSourcesDropdown();
+  });
 
   document.querySelectorAll('.category-card').forEach(card => {
     card.addEventListener('click', () => {
@@ -545,13 +566,13 @@ export function setupEventListeners() {
     if (isMobile1Col) {
       galleryGrid.classList.add('grid-1col');
       if (btnMobileGridToggle) {
-        btnMobileGridToggle.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>`;
+        btnMobileGridToggle.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>`;
         btnMobileGridToggle.title = t('app.gridMode1.title', 'Режим 1 колонка (нажмите для 2 колонок)');
       }
     } else {
       galleryGrid.classList.remove('grid-1col');
       if (btnMobileGridToggle) {
-        btnMobileGridToggle.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>`;
+        btnMobileGridToggle.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`;
         btnMobileGridToggle.title = t('app.gridMode2.title', 'Режим 2 колонки (нажмите для 1 колонки)');
       }
     }
@@ -653,8 +674,6 @@ export function setupEventListeners() {
           galleryInstance.renderGallery(false, { preserveScroll: true });
         }
       }
-    } else if (e.target && e.target.id === 'selectVideoDefaultQuality') {
-      state.settings.videoDefaultQuality = e.target.value;
     }
   });
 
@@ -670,10 +689,62 @@ export function setupEventListeners() {
     }
   });
 
-  // Close modals on Escape
+  // Desktop & mobile header triggers for lazily loaded modals
+  const btnSettings = document.getElementById('btnSettings');
+  if (btnSettings) {
+    btnSettings.addEventListener('click', () => {
+      openSettingsModal();
+    });
+  }
+
+  const btnProfileSettings = document.getElementById('btnProfileSettings');
+  if (btnProfileSettings) {
+    btnProfileSettings.addEventListener('click', () => {
+      openSettingsModal();
+    });
+  }
+
+  const btnHeaderAuth = document.getElementById('btnHeaderAuth');
+  if (btnHeaderAuth) {
+    btnHeaderAuth.addEventListener('click', () => {
+      deps.selectCategory('profile');
+    });
+  }
+
+  const btnHeaderWiki = document.getElementById('btnHeaderWiki');
+  if (btnHeaderWiki) {
+    btnHeaderWiki.addEventListener('click', () => {
+      openWikiModal('tag-basics');
+    });
+  }
+
+  // "/" focuses search input and opens/expands the sidebar if hidden
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+    const settingsModal = document.getElementById('settingsModal');
+    if (settingsModal && settingsModal.style.display === 'flex') return;
+    const viewerModal = document.getElementById('viewerModal');
+    if (viewerModal && viewerModal.style.display === 'flex') return;
+
+    e.preventDefault();
+    const sidebar = document.getElementById('sidebarSearch');
+    if (window.innerWidth <= 800 && sidebar) {
+      openDrawer(sidebar);
+    } else if (document.body.classList.contains('sidebar-collapsed')) {
+      document.getElementById('btnToggleSidebar')?.click();
+    }
+    const searchInput = document.getElementById('searchInput');
+    searchInput?.focus();
+    searchInput?.select?.();
+  });
+
+  // Close modals and header popovers on Escape
   const settingsModal = document.getElementById('settingsModal');
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeHeaderSourcesDropdown();
       if (settingsModal && settingsModal.style.display === 'flex') {
         closeSettingsModal();
       }

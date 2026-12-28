@@ -21,6 +21,8 @@ function rememberSelectHandler(fn) {
 // of the "select all / reset" toggle in the custom sources modal.
 const DEFAULT_CUSTOM_SOURCES = ['danbooru', 'gelbooru', 'rule34', 'yandere'];
 
+const GEAR_ICON_SVG = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.5 1.5m9.8 9.8l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/><rect x="7" y="7" width="10" height="10" rx="1"/><rect x="10" y="10" width="4" height="4" fill="currentColor" stroke="none"/></svg>`;
+
 export function getCustomSourcesList() {
   const custom = state.settings?.customSources;
   if (Array.isArray(custom) && custom.length > 0) {
@@ -77,9 +79,10 @@ export function syncSourceSelectionUI({ force = false } = {}) {
   if (!force && signature === paintedSourcesSignature) return;
   renderSitesBar();
   renderMobileSourcesSheet();
+  renderHeaderSourcesDropdown();
   // Only record the paint when a container actually existed; otherwise a later
   // call would skip the repaint for markup that never got rendered.
-  if (document.getElementById('sourcesList') || document.getElementById('sourcesListMobile')) {
+  if (document.getElementById('sourcesList') || document.getElementById('sourcesListMobile') || document.getElementById('headerSourcesList')) {
     paintedSourcesSignature = signature;
   }
 }
@@ -111,7 +114,7 @@ export function renderSitesBar({ onSelectSite } = {}) {
       <span class="source-custom-badge">${customList.length}</span>
     </div>
     <button type="button" class="btn-source-gear" title="${t('navui.configureSources.title', 'Настроить выбранные сайты')}">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      ${GEAR_ICON_SVG(13)}
     </button>
   `;
 
@@ -175,7 +178,7 @@ export function renderMobileSourcesSheet({ onSelectSite } = {}) {
     <div class="source-mobile-actions">
       <span class="source-custom-badge">${customList.length}</span>
       <button type="button" class="btn-source-gear-mobile" title="${t('navui.configureList.title', 'Настроить список')}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        ${GEAR_ICON_SVG(14)}
       </button>
     </div>
   `;
@@ -327,6 +330,103 @@ export function initCustomSourcesModal({ onApply }) {
   }
 }
 
+export function closeHeaderSourcesDropdown() {
+  const dropdown = document.getElementById('headerSourcesDropdown');
+  const trigger = document.getElementById('headerStatusBox');
+  if (dropdown) dropdown.style.display = 'none';
+  if (trigger) trigger.setAttribute('aria-expanded', 'false');
+}
+
+export function renderHeaderSourcesDropdown({ onSelectSite } = {}) {
+  const selectHandler = rememberSelectHandler(onSelectSite);
+  const listEl = document.getElementById('headerSourcesList');
+  if (!listEl) return;
+
+  const countEl = document.getElementById('headerSourcesCount');
+  if (countEl) countEl.textContent = String((state.sites || []).length);
+
+  listEl.innerHTML = '';
+
+  const makeItem = ({ id, name, dotStyle, badgeText, isActive, extraBtn }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `header-source-item${isActive ? ' active' : ''}`;
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.innerHTML = `
+      <span class="source-item-left">
+        <span class="source-dot" style="${dotStyle}"></span>
+        <span class="header-source-name">${escapeHtml(name)}</span>
+      </span>
+      <span class="header-source-right">
+        ${badgeText ? `<span class="source-custom-badge">${escapeHtml(badgeText)}</span>` : ''}
+        ${extraBtn || ''}
+      </span>
+    `;
+    btn.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-source-gear')) {
+        e.stopPropagation();
+        closeHeaderSourcesDropdown();
+        openCustomSourcesModal();
+        return;
+      }
+      selectHandler?.(id);
+      closeHeaderSourcesDropdown();
+    });
+    return btn;
+  };
+
+  listEl.appendChild(makeItem({
+    id: 'all',
+    name: t('navui.allSites', 'Все сразу'),
+    dotStyle: 'background-color: var(--accent-primary)',
+    badgeText: 'ALL',
+    isActive: state.currentSite === 'all'
+  }));
+
+  const customList = getCustomSourcesList();
+  listEl.appendChild(makeItem({
+    id: 'custom',
+    name: t('navui.customChoice', 'Свой выбор'),
+    dotStyle: 'background: var(--accent-warm)',
+    badgeText: String(customList.length),
+    isActive: state.currentSite === 'custom',
+    extraBtn: `<span class="btn-source-gear" title="${t('navui.configureSources.title', 'Настроить выбранные сайты')}">${GEAR_ICON_SVG(13)}</span>`
+  }));
+
+  (state.sites || []).forEach(site => {
+    listEl.appendChild(makeItem({
+      id: site.id,
+      name: site.name,
+      dotStyle: `background-color: ${toSafeCssColor(site.accentColor)}`,
+      badgeText: site.rating === 'safe' ? 'SFW' : (site.rating === 'nsfw' ? '18+' : ''),
+      isActive: state.currentSite === site.id
+    }));
+  });
+}
+
+export function toggleHeaderSourcesDropdown(anchorEl) {
+  const dropdown = document.getElementById('headerSourcesDropdown');
+  const trigger = anchorEl || document.getElementById('headerStatusBox');
+  if (!dropdown || !trigger) return;
+
+  const isOpen = dropdown.style.display === 'flex' || dropdown.style.display === 'block';
+  if (isOpen) {
+    closeHeaderSourcesDropdown();
+    return;
+  }
+
+  renderHeaderSourcesDropdown();
+  dropdown.style.display = 'flex';
+  trigger.setAttribute('aria-expanded', 'true');
+
+  const rect = trigger.getBoundingClientRect();
+  const dropdownWidth = Math.min(dropdown.offsetWidth || 270, window.innerWidth - 16);
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - dropdownWidth - 8));
+  dropdown.style.top = `${Math.round(rect.bottom + 8)}px`;
+  dropdown.style.left = `${Math.round(left)}px`;
+}
+
 export async function loadBooruSites({ onSelectSite } = {}) {
   try {
     const data = await fetchSites();
@@ -337,6 +437,7 @@ export async function loadBooruSites({ onSelectSite } = {}) {
     updateCurrentSiteLabel();
     renderSitesBar({ onSelectSite });
     renderMobileSourcesSheet({ onSelectSite });
+    renderHeaderSourcesDropdown({ onSelectSite });
     paintedSourcesSignature = sourcesSignature();
   } catch (err) {
     console.error('Ошибка загрузки сайтов:', err);

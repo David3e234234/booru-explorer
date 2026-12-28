@@ -26,6 +26,8 @@ import {
 import { applyCurrentSiteUi } from './siteSelectionUI.js';
 import { bumpAccountGeneration, refreshAllUserData } from './accountData.js';
 import { renderPresetsList } from './searchPresetsUI.js';
+import { applyCoreSettings } from './settingsApplier.js';
+import { updateHeaderAuthUI as renderHeaderAuthUI } from './headerAuth.js';
 
 // Heavy subsystems (settings modal, profile, downloads, viewer) load lazily so
 // the gallery can paint without waiting for ~150 KB of viewer/modal code.
@@ -76,10 +78,12 @@ export function initLazyLoaders(d) {
   deps = { ...deps, ...d };
 }
 
+let settingsModalInstance = null;
 let settingsModalPromise = null;
 export function ensureSettingsModal() {
   if (!settingsModalPromise) {
     settingsModalPromise = importOnce('settingsModal', () => import('./settingsModal.js')).then((m) => {
+      settingsModalInstance = m;
       m.initSettingsModal({
         onSettingsChanged: () => {
           applyCurrentSiteUi();
@@ -103,14 +107,20 @@ export function ensureSettingsModal() {
   }
   return settingsModalPromise;
 }
+// Apply core settings synchronously without triggering a lazy import of settingsModal/settingsMarkup.
 export function applySettingsToUIAndState(s) {
-  return ensureSettingsModal().then((m) => m.applySettingsToUIAndState(s));
+  applyCoreSettings(s);
+  if (settingsModalInstance) {
+    settingsModalInstance.applySettingsToUIAndState(s);
+  }
+  return Promise.resolve();
 }
 export function openSettingsModal() {
   ensureSettingsModal().then((m) => m.openSettingsModal()).catch(() => {});
 }
 export function closeSettingsModal() {
-  ensureSettingsModal().then((m) => m.closeSettingsModal()).catch(() => {});
+  if (!settingsModalInstance) return;
+  settingsModalInstance.closeSettingsModal();
 }
 
 let authModalPromise = null;
@@ -142,7 +152,7 @@ export function ensureAuthModal() {
   return authModalPromise;
 }
 export function updateHeaderAuthUI() {
-  ensureAuthModal().then((m) => m.updateHeaderAuthUI()).catch(() => {});
+  renderHeaderAuthUI();
 }
 
 let profileUIPromise = null;
@@ -150,7 +160,7 @@ export function ensureProfileUI() {
   if (!profileUIPromise) {
     profileUIPromise = importOnce('profileUI', () => import('./profileUI.js')).then((m) => {
       profileUIInstance = m.initProfileUI({
-        onOpenAuth: (mode) => authModalInstance?.openAuthModal(mode),
+        onOpenAuth: (mode) => ensureAuthModal().then((auth) => auth.openAuthModal(mode)).catch(() => {}),
         onOpenHistoryPost: async (entry) => {
           const fallbackPost = {
             id: entry.i,
@@ -198,20 +208,38 @@ export function ensureProfileUI() {
 export function ensureDownloadManager() {
   return importOnce('downloadManager', () => import('./downloadManager.js')).then((m) => m.initDownloadManager()).catch(() => {});
 }
+let aliasManagerPromise = null;
 export function ensureAliasManagerModal() {
-  return importOnce('aliasManagerModal', () => import('./aliasManagerModal.js')).then((m) => m.initDiscoveredAliasesModal()).catch(() => {});
+  if (!aliasManagerPromise) {
+    aliasManagerPromise = importOnce('aliasManagerModal', () => import('./aliasManagerModal.js')).then((m) => {
+      m.initDiscoveredAliasesModal();
+      return m;
+    }).catch((err) => { aliasManagerPromise = null; throw err; });
+  }
+  return aliasManagerPromise;
 }
+export function openAliasManagerModal() {
+  ensureAliasManagerModal().then((m) => m.openDiscoveredAliasesModal?.()).catch(() => {});
+}
+
+let wikiModalPromise = null;
 export function ensureWikiModal() {
-  return importOnce('wikiModal', () => import('./wikiModal.js')).then((m) => m.initWikiModal({
-    onSelectTag: (tag) => {
-      addSearchTag(tag);
-      if (autocompleteInstance) autocompleteInstance.renderTagsChips();
-      deps.performSearch(true);
-    },
-    onSwitchSite: (site) => {
-      deps.selectSite(site);
-    }
-  })).catch(() => {});
+  if (!wikiModalPromise) {
+    wikiModalPromise = importOnce('wikiModal', () => import('./wikiModal.js')).then((m) => m.initWikiModal({
+      onSelectTag: (tag) => {
+        addSearchTag(tag);
+        if (autocompleteInstance) autocompleteInstance.renderTagsChips();
+        deps.performSearch(true);
+      },
+      onSwitchSite: (site) => {
+        deps.selectSite(site);
+      }
+    })).catch((err) => { wikiModalPromise = null; throw err; });
+  }
+  return wikiModalPromise;
+}
+export function openWikiModal(tab = 'tag-basics') {
+  ensureWikiModal().then((m) => m?.openWiki?.(tab)).catch(() => {});
 }
 
 let viewerPromise = null;

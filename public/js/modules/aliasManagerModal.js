@@ -246,8 +246,12 @@ function renderList() {
   });
 }
 
+let initialized = false;
+
 export function initDiscoveredAliasesModal() {
   ensureAliasManagerMarkup();
+  if (initialized) return;
+  initialized = true;
   const searchInput = document.getElementById('inputSearchDiscoveredAliases');
   if (searchInput) {
     searchInput.addEventListener('input', () => {
@@ -283,13 +287,6 @@ export function initDiscoveredAliasesModal() {
       if (e.target === backdrop) {
         closeDiscoveredAliasesModal();
       }
-    });
-  }
-
-  const btnManage = document.getElementById('btnManageDiscoveredAliases');
-  if (btnManage) {
-    btnManage.addEventListener('click', () => {
-      openDiscoveredAliasesModal();
     });
   }
 }

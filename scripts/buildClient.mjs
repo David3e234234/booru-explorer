@@ -1,22 +1,41 @@
-// Bundles the browser modules into public/dist with esbuild.
-// The project historically served every module file individually (~38 requests);
-// the bundle keeps dynamic import() boundaries, so heavy subsystems stay on demand.
+// Bundles browser JS (ESM with code splitting) and CSS (core app + lazy overlays)
+// into public/dist using esbuild. Cleans stale chunks before each build.
+import fs from 'fs';
+import path from 'path';
 import { build } from 'esbuild';
 
+const DIST_DIR = path.resolve('public/dist');
+
 export async function buildClient({ minify = true, logLevel = 'silent' } = {}) {
-  await build({
-    entryPoints: ['public/js/app.js'],
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2022',
-    splitting: true,
-    minify,
-    sourcemap: false,
-    outdir: 'public/dist',
-    chunkNames: 'chunks/[name]-[hash]',
-    logLevel,
-  });
+  fs.rmSync(DIST_DIR, { recursive: true, force: true });
+
+  await Promise.all([
+    build({
+      entryPoints: ['public/js/app.js'],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2022',
+      splitting: true,
+      minify,
+      sourcemap: false,
+      outdir: 'public/dist',
+      chunkNames: 'chunks/[name]-[hash]',
+      logLevel
+    }),
+    build({
+      entryPoints: {
+        app: 'public/css/app.entry.css',
+        overlays: 'public/css/overlays.entry.css'
+      },
+      bundle: true,
+      minify,
+      sourcemap: false,
+      outdir: 'public/dist',
+      external: ['/icons/*', '../icons/*'],
+      logLevel
+    })
+  ]);
 }
 
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());

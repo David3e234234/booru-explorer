@@ -11,7 +11,7 @@ let currentSortEditingSite = 'gelbooru';
 
 // Snapshot from settings when the modal opens and select the initial site
 export function loadTempSiteSortTags() {
-  tempSiteSortTags = JSON.parse(JSON.stringify(state.settings.siteSortTags || {}));
+  tempSiteSortTags = structuredClone(state.settings.siteSortTags || {});
   const selectSortTagsSite = document.getElementById('selectSortTagsSite');
   const initialSortSite = (state.currentSite && state.currentSite !== 'custom' && state.currentSite !== 'all') ? state.currentSite : 'gelbooru';
   if (selectSortTagsSite) {

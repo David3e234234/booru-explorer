@@ -82,13 +82,6 @@ export function initAuthModal({ onAuthSuccess, onLogout, onOpenProfile }) {
     if (e.target === modalBackdrop) closeAuthModal();
   });
 
-  // Header profile button always opens user profile (for guests and logged-in users alike)
-  btnHeaderAuth?.addEventListener('click', () => {
-    if (typeof onOpenProfile === 'function') {
-      onOpenProfile();
-    }
-  });
-
   // Login form submission
   formLogin?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -198,27 +191,4 @@ export function initAuthModal({ onAuthSuccess, onLogout, onOpenProfile }) {
   };
 }
 
-export function updateHeaderAuthUI() {
-  const headerUserName = document.getElementById('headerUserName');
-  const headerUserAvatar = document.getElementById('headerUserAvatar');
-  const mobileNavProfileLabel = document.getElementById('mobileNavProfileLabel');
-
-  if (state.currentUser) {
-    const name = state.currentUser.username;
-    if (headerUserName) headerUserName.textContent = `@${name}`;
-    if (headerUserAvatar) {
-      headerUserAvatar.textContent = name.charAt(0).toUpperCase();
-    }
-    if (mobileNavProfileLabel) {
-      mobileNavProfileLabel.textContent = `@${name}`;
-    }
-  } else {
-    if (headerUserName) headerUserName.textContent = t('header.profile', 'Профиль');
-    if (headerUserAvatar) {
-      headerUserAvatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-    }
-    if (mobileNavProfileLabel) {
-      mobileNavProfileLabel.textContent = t('mobileNav.profile', 'Профиль');
-    }
-  }
-}
+export { updateHeaderAuthUI } from './headerAuth.js';

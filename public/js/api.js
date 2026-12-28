@@ -213,6 +213,14 @@ export async function fetchSites() {
   return await res.json();
 }
 
+export async function fetchBootstrap() {
+  const res = await fetchWithTimeout('/api/bootstrap', {
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить данные инициализации');
+  return await res.json();
+}
+
 export async function fetchPawchiveServices() {
   try {
     const res = await fetchWithTimeout('/api/pawchive-services');

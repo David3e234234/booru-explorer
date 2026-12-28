@@ -1,21 +1,25 @@
 import express from 'express';
-import compression from 'compression';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dns from 'dns';
 import open from 'open';
-import { 
-  PORT, 
-  isServerless, 
-  DATA_DIR, 
-  CACHE_DIR, 
-  THUMBS_DIR, 
-  VIDEOS_DIR, 
+import { Agent, setGlobalDispatcher } from 'undici';
+import { smartCompression } from './src/middleware/smartCompression.js';
+import {
+  PORT,
+  isServerless,
+  DATA_DIR,
+  CACHE_DIR,
+  THUMBS_DIR,
+  VIDEOS_DIR,
   ARCHIVES_DIR,
-  ROOT_DIR 
+  ROOT_DIR
 } from './src/config/constants.js';
 import postsRoutes from './src/routes/posts.routes.js';
+import sitesRoutes from './src/routes/sites.routes.js';
+import aliasesRoutes from './src/routes/aliases.routes.js';
+import bootstrapRoutes from './src/routes/bootstrap.routes.js';
 import tagAutocompleteRoutes from './src/routes/tagAutocomplete.routes.js';
 import mediaRoutes from './src/routes/media.routes.js';
 import userRoutes, { stopActiveTunnel } from './src/routes/user.routes.js';
@@ -59,6 +63,19 @@ async function runStartupMaintenance() {
 // Force IPv4 first for reliable network requests to overseas Booru sites
 if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder('ipv4first');
+}
+
+// Tune global Undici connection pool outside tests so MockAgent in unit tests stays intact
+if (process.env.NODE_ENV !== 'test') {
+  try {
+    setGlobalDispatcher(new Agent({
+      connections: 64,
+      pipelining: 1,
+      keepAliveTimeout: 30_000,
+      keepAliveMaxTimeout: 60_000,
+      connectTimeout: 10_000
+    }));
+  } catch {}
 }
 
 const app = express();
@@ -121,7 +138,7 @@ process.on('exit', () => { flushPendingWritesSync(); });
 });
 
 // Global middleware
-app.use(compression());
+app.use(smartCompression());
 app.use(express.json({ limit: '10mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -180,6 +197,9 @@ app.use(express.static(publicDir, {
 // Mount modular API routers
 app.use('/api/auth', authRoutes);
 app.use('/api/archive', archiveRoutes);
+app.use('/api', bootstrapRoutes);
+app.use('/api', sitesRoutes);
+app.use('/api', aliasesRoutes);
 app.use('/api', postsRoutes);
 app.use('/api', tagAutocompleteRoutes);
 app.use('/api', mediaRoutes);
@@ -246,22 +266,37 @@ function startServer(port) {
   });
 }
 
-// Rebuild the client bundle when public/js changed or dist is missing.
+// Rebuild the client bundle when public/js or public/css changed or dist is missing.
 // Keeps deploys reproducible: esbuild is a runtime dependency, dist is not committed.
 async function ensureClientBundle() {
   try {
-    const distEntry = path.join(ROOT_DIR, 'public', 'dist', 'app.js');
+    const distJsEntry = path.join(ROOT_DIR, 'public', 'dist', 'app.js');
+    const distCssEntry = path.join(ROOT_DIR, 'public', 'dist', 'app.css');
+    const distOverlaysEntry = path.join(ROOT_DIR, 'public', 'dist', 'overlays.css');
     const jsDir = path.join(ROOT_DIR, 'public', 'js');
-    let stale = !fs.existsSync(distEntry);
+    const cssDir = path.join(ROOT_DIR, 'public', 'css');
+
+    let stale = !fs.existsSync(distJsEntry) || !fs.existsSync(distCssEntry) || !fs.existsSync(distOverlaysEntry);
     if (!stale) {
-      const distMtime = fs.statSync(distEntry).mtimeMs;
-      const stack = [jsDir];
-      while (stack.length && !stale) {
-        const dir = stack.pop();
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) stack.push(full);
-          else if (entry.name.endsWith('.js') && fs.statSync(full).mtimeMs > distMtime) { stale = true; break; }
+      const distMtime = Math.min(
+        fs.statSync(distJsEntry).mtimeMs,
+        fs.statSync(distCssEntry).mtimeMs,
+        fs.statSync(distOverlaysEntry).mtimeMs
+      );
+      const checks = [
+        { dir: jsDir, ext: '.js' },
+        { dir: cssDir, ext: '.css' }
+      ];
+      for (const { dir, ext } of checks) {
+        if (stale || !fs.existsSync(dir)) break;
+        const stack = [dir];
+        while (stack.length && !stale) {
+          const current = stack.pop();
+          for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+            const full = path.join(current, entry.name);
+            if (entry.isDirectory()) stack.push(full);
+            else if (entry.name.endsWith(ext) && fs.statSync(full).mtimeMs > distMtime) { stale = true; break; }
+          }
         }
       }
     }

@@ -182,7 +182,7 @@ export function renderSidebarTags(post, { onTagSelect, onAuthorSelect, closeView
   const viewerTagsBadgeCount = document.getElementById('viewerTagsBadgeCount');
   if (!tagsCloud) return;
 
-  tagsCloud.innerHTML = '';
+  tagsCloud.replaceChildren();
   const rawTags = Array.isArray(post?.tags) ? post.tags : [];
   const validTags = rawTags.filter(t => typeof t === 'string' && t.trim().length > 0);
 

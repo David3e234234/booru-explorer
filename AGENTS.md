@@ -125,6 +125,13 @@ Large files must be split by responsibility when touched. Preferred existing bou
 - `tagAutocomplete.routes.js`: autocomplete endpoint, independent from search routes
 - `notificationService.js`: background author scanning, new post detection, and scheduler
 - `notifications.routes.js`: in-app notifications endpoints (GET, POST /read, DELETE, POST /check)
+- `src/middleware/smartCompression.js`: native Brotli (quality 4) with gzip fallback, skipping binary/media/archive streaming routes
+- `src/routes/bootstrap.routes.js`: `GET /api/bootstrap` consolidates startup metadata and user collections into one request
+- `src/routes/sites.routes.js`: `/api/sites` (weak ETag/304), `/api/pawchive-services`, `/api/kemono-services`, `/api/version`, `/api/sites/auth-test`, `/api/proxy/test`, `/api/resolve-author-creators`
+- `src/routes/aliases.routes.js`: `/api/aliases/*` (weak ETag/304 on `/api/aliases/map`)
+- `public/js/modules/settingsApplier.js`: lightweight DOM-safe `applyCoreSettings()` (locks `gruvbox-olive` theme) so boot never eagerly loads `settingsModal.js`
+- `public/js/modules/headerAuth.js`: lightweight `updateHeaderAuthUI()` so boot never eagerly loads `authModal.js`
+- `public/css/app.entry.css`, `public/css/overlays.entry.css`, `public/css/cozy-pixel.css`: esbuild CSS bundle entries and the P2 Gruvbox Olive Cozy Pixel Lounge tactile design layer
 - `rateLimit.js`: per-instance fixed-window limiter; every limiter gets its own budget
 - `public/js/modules/*`: UI subsystems loaded by `app.js`
 - `public/js/search/searchEngine.js`: the only feed producer; category branches live in `search/following.js` and `search/recommendations.js` and receive a `ctx` ({ reset, options, isSuperseded, renderFavoriteAuthors }), never app.js scope
@@ -343,7 +350,7 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
 - After changing CSS or `app.js`, bump the `?v=X.Y` value on every versioned asset in `index.html` (CSS, manifest, icons, `dist/app.js`) and sync `CACHE_NAME` in `public/sw.js`. Server serves those as `immutable`; a forgotten bump strands old assets in the browser cache.
 - `mp4box.all.min.js` loads lazily only when client-side demuxing is used.
 
-Visual changes follow `DESIGN.md`: collector's-cabinet identity, amber `#e5a968` accent, Fraunces / Plus Jakarta Sans / JetBrains Mono, dials ENERGY 2 / RHYTHM 2 / MOTION 2.
+Visual changes follow `DESIGN.md`: single **P2 Gruvbox Olive Cozy Pixel Lounge** theme (`#1d1b18` / `#282420` / `#a9b665` matte olive / `#e09658` ochre / `#d9726c` berry, crisp 2px borders, hard offset matte shadows, zero neon/glow), Plus Jakarta Sans / JetBrains Mono, unified geometric pixel-tactile SVG icons (`2.2px` square stroke), clickable header source popover (`#headerSourcesDropdown`), CSS `[data-tip]` tooltips on desktop icon buttons, collapsible secondary sidebar filters (`#sidebarMoreFilters`), and 4-tab settings (`Фильтры`, `Сеть`, `Ключи`, `Кэш`) with `<details class="cozy-disclosure">`. Gallery `.gallery-grid` uses `contain: layout style` (not `paint`) plus outer padding so top-row card hover lifts/shadows never clip. Asset version is `?v=14.2` (`CACHE_NAME = 'booru-explorer-v14.2'`).
 
 ## 8. Verification Policy
 

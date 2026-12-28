@@ -1,79 +1,58 @@
 # DESIGN.md — BooruExp design direction
 
-Authored by the product owner (answers transcribed verbatim from the direction interview; agent only formats).
-
 ## Identity
 
-**Collector's cabinet.** The app is a private archive over a lamp-lit table: dark warm browns,
-amber light pooling on surfaces, everything arranged like a curated collection rather than a feed.
-The artwork is the collectible; the chrome is the cabinet that holds it.
+**Gruvbox Олива — Cozy Pixel Lounge.** Warm matte dark chestnut surfaces, muted olive-lime primary accent, warm ochre secondary accent, dusty berry hearts, and crisp 2px tactile borders with hard offset matte shadows.
 
-- Personality: warm, deliberate, archival, quietly confident. Not flashy, not sterile.
-- What it is NOT: neon cyberpunk, minimal white gallery, terminal utility.
+- Personality: warm, tactile, calm, cozy, deliberately matte.
+- Strictly NO neon glow, NO backlight blur gradients, NO colored background grids, NO cold blue-gray chrome.
 
 ## Palette
 
-Core kotobox values: warm dark browns (`#14110d` base, `#1c1813` surface, `#262019` elevated surface).
-Accent: **amber `#e5a968`** — the single accent, the color of lamp light over the collection.
-Amber is used sparingly at key moments: active states, focus, primary actions, favorites.
-Semantic colors (danger/warning/success) exist only for real statuses, never decoration.
+Single unified theme (`gruvbox-olive`):
 
-Reason: amber-on-warm-dark IS the collector's-cabinet identity; it already has recognition value
-and separates chrome from artwork without competing with it.
+- `--bg-main`: `#1d1b18` (warm espresso-ash canvas)
+- `--bg-surface`: `#282420` (panels, cards, header, sidebar)
+- `--bg-surface-elevated`: `#352f29` (buttons, controls, nested cards)
+- `--bg-surface-hover`: `#423a32`
+- `--border-subtle`: `#3b342c`
+- `--border-medium`: `#51473d`
+- `--border-strong`: `#665a4d`
+- `--accent-primary`: `#a9b665` (matte olive-lime, ink `#1d2010`)
+- `--accent-warm`: `#e09658` (warm ochre — bookmarks, scores, highlights)
+- `--accent-danger`: `#d9726c` (dusty berry — likes, errors)
+- `--text-primary`: `#ebdbb2` (warm parchment)
+- `--text-secondary`: `#c5b492`
+- `--text-muted`: `#96876d`
+- `--shadow-hard`: `#12100e` (`2px 2px 0` / `3px 3px 0` / `4px 4px 0`)
 
 ## Typography
 
-- Headings / brand: **Fraunces** (soft vintage serif — collector label plates, section titles).
-- Body / UI: **Plus Jakarta Sans** (dense-but-friendly tool readability).
-- Counts, tag counts, metadata numbers: **JetBrains Mono** (catalog numbering feel).
+- UI & headings: **Plus Jakarta Sans**
+- Counters, tag counts, badges, metadata: **JetBrains Mono** (`font-variant-numeric: tabular-nums`)
 
-Reason: the serif gives the cabinet its "printed label" voice; the sans keeps a data-heavy tool
-legible; mono numerals read like catalog entries.
+## Geometry & Motion
 
-## Motion & rhythm dials
+- Tactile radii: `4px` (`--radius-sm`/`--radius-md`) for cards, buttons, inputs, badges; `6px–8px` for modals.
+- Motion: crisp 1–2px tactile lift on hover, press-down click feel, progressive View Transitions on category switches.
+- `prefers-reduced-motion: reduce` disables all non-essential motion and View Transitions.
 
-**Dial: ENERGY 2 / RHYTHM 2 / MOTION 2**
+## Icons & Header/Sidebar Clarity
 
-- ENERGY 2: balanced greeting — confident header, no shouting.
-- RHYTHM 2: sections share one language but visibly vary in composition (search bar vs gallery vs
-  profile are not clones of one layout).
-- MOTION 2: subtle transitions and reveals (hover lifts, drawer slides, gentle fades on new page
-  content). No parallax, no bounce, no choreography. Motion serves wayfinding: it tells you where
-  a card or panel came from.
+- Unified geometric pixel-tactile SVG icon set (`viewBox="0 0 24 24"`, `stroke-width="2.2"`, `stroke-linecap="square"`, `stroke-linejoin="miter"`).
+- Intuitive metaphors: `Лента` (2×2 grid), `Подписки` (user + star), `Для вас` (4-point sparkle), `Перемешать` (5-pip die), grid density (`3×3` / `2×2` / `2 wide` tiles), `Wiki` (framed `?`), crisp 8-tooth gear.
+- Clickable source pill in header opens a desktop dropdown popover (mobile opens the sources sheet), grouped left-to-right as source -> feed tools | account & utilities, with matte CSS `[data-tip]` tooltips on desktop hover.
+- Secondary sidebar filters (`Сортировка видео`, `Формы / Типаж`, `Скрытие контента`) live inside collapsible `<details class="cozy-disclosure">` so sources and page tags stay reachable.
+- Gallery grid uses `contain: layout style` (without paint clipping) and breathing padding so hovered top-row/edge cards never clip borders or hard shadows.
 
-## Themes
+## Settings & Information Architecture
 
-All three shipped themes follow the same cabinet logic:
-
-1. `kotobox` (default): warm dark brown + amber (the canonical identity above).
-2. `tokyo-night`: violet-black night variant, rose accent.
-3. `warm-paper`: daylight variant — paper surface + ink, amber becomes ochre.
-
-Every theme must be fully functional. The toggle stays and all three must render every component without missing tokens or broken layout.
-
-## Accessibility
-
-- Text meets WCAG AA contrast in every theme: 4.5:1 for normal text and 3:1 for large text.
-- Interactive targets are at least 44 by 44 px on touch layouts.
-- Keyboard focus is always visible.
-- `prefers-reduced-motion` disables non-essential motion.
-- Semantic colors are reserved for real status and never become decoration.
-
-## Focal point rule
-
-One focal element per screen: search bar on the browse screen, the open artwork in the viewer,
-the section heading in panels. Everything else defers to it via hierarchy, not decoration.
-
-## Motif
-
-The "collection label plate": serif heading + thin amber rule + mono count, repeated across
-sections as the identity motif (e.g., `Коллекция ─── 128 постов`).
+- Compact **4-tab Settings dialog**: `Фильтры`, `Сеть`, `Ключи`, `Кэш`.
+- Multi-theme switcher and default video quality selector are removed to reduce clutter.
+- Power-user controls (trigger word lists, search depth, aliases, recommendations, per-site proxies, Telegram backup) live inside collapsible native `<details class="cozy-disclosure">` sections.
 
 ## Phone / mobile (vertical feed)
 
-The phone experience (viewport up to 800 px) is a fullscreen vertical snap feed: one post per screen, swipe up or down to move between posts, tap to pause or resume a video (or toggle the interface on still slides), double tap to like, and a long press for the action sheet that also hosts the "Clean screen" mode. The sound toggle lives in the right rail on video posts; the bar at the bottom scrubs. Posts with albums swipe horizontally inside the slide. The feed is consumption-first; the grid stays for focused browsing, and the desktop viewer remains the deep-inspection tool (archives, similar posts, Kemono / Pawchive lookup).
-
-- Dials on the phone: **ENERGY 2 / RHYTHM 2 / MOTION 3**. MOTION rises to 3 because in a feed the motion is the navigation itself (snap scrolling, drag-dismiss, the like burst), not decoration.
-- Overlays over media (scrims, action rail, info block) stay dark in every theme: they sit over arbitrary artwork, and light-on-dark is what keeps text readable there. The accent stays a single amber (or the theme accent) for active states and the like burst.
-- The phone bottom navigation is the one glass surface (translucent plus backdrop blur). Reason: the bar floats over feed media while the user scrolls.
-- Phone grid cards drop the like / bookmark row and the score: actions live in the feed rail and in the long-press quick actions sheet. Reason: the grid is for choosing a post, the feed is for acting on it.
+- Fullscreen vertical snap feed stays for viewports up to `800px`.
+- Overlays over media remain dark and readable over arbitrary artwork.
+- Touch targets stay at least `44×44px` on touch layouts.

@@ -232,14 +232,21 @@
   max-height: 360px;
   display: flex;
   flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-.notifications-list::-webkit-scrollbar {
-  width: 6px;
-}
-.notifications-list::-webkit-scrollbar-thumb {
-  background: var(--border-medium);
-  border-radius: 3px;
+@supports not (scrollbar-color: auto) {
+  .notifications-list {
+    scrollbar-width: auto;
+  }
+  .notifications-list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .notifications-list::-webkit-scrollbar-thumb {
+    background: var(--border-medium);
+    border-radius: 3px;
+  }
 }
 
 /* ── Notification Card Item ── */
