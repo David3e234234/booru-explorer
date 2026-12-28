@@ -9,6 +9,8 @@ import { ARCHIVES_DIR, BOORU_USER_AGENT } from '../config/constants.js';
 import { fetchSafe, resolveSiteReferer, discardResponse } from '../utils/network.js';
 import { logError, logInfo } from '../utils/logger.js';
 import { getSettings } from './storageService.js';
+import { notifyCacheWrite } from './cacheService.js';
+import { touchCacheFile } from './imageCacheService.js';
 
 export function getArchiveCandidateUrls(url) {
   const candidates = [url];
@@ -104,6 +106,7 @@ export function readManifest(key) {
     const raw = fs.readFileSync(manifestPath, 'utf8');
     const manifest = JSON.parse(raw);
     if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0) {
+      touchCacheFile(manifestPath);
       return manifest;
     }
   } catch {}
@@ -607,6 +610,10 @@ export async function downloadArchiveFile(zipUrl, finalZipPath, options = {}) {
     // Surface rename failures: reporting success without the final zip on disk
     // would send extraction into an opaque ENOENT later
     await fs.promises.rename(tmpPath, finalZipPath);
+    try {
+      const stats = await fs.promises.stat(finalZipPath);
+      notifyCacheWrite(stats.size);
+    } catch {}
   })().finally(() => {
     inflightDownloads.delete(zipUrl);
   });
@@ -705,10 +712,12 @@ async function extractArchive(zipUrl, key, options = {}) {
     }
 
     const manifest = { key, zipUrl, extractedAt: Date.now(), items };
+    const manifestJson = JSON.stringify(manifest);
     await fs.promises.writeFile(
       path.join(ARCHIVES_DIR, `${key}.manifest.json`),
-      JSON.stringify(manifest)
+      manifestJson
     );
+    notifyCacheWrite(totalBytes + Buffer.byteLength(manifestJson));
     logInfo('Archive', `Архив ${key} распакован: ${items.length} файлов (${(totalBytes / 1024 / 1024).toFixed(1)} МБ)`);
 
     jobStatus.set(zipUrl, {
@@ -1154,7 +1163,9 @@ export async function inspectArchive(zipUrl, options = {}) {
         logInfo('Archive', `Мгновенная проверка архива через Range-запрос: ${zipUrl.split('?')[0]}`);
         const remoteResult = await inspectArchiveRemote(zipUrl, key, options);
         if (remoteResult && Array.isArray(remoteResult.fileTree)) {
-          await fs.promises.writeFile(inspectPath, JSON.stringify(remoteResult, null, 2), 'utf8');
+          const remoteJson = JSON.stringify(remoteResult, null, 2);
+          await fs.promises.writeFile(inspectPath, remoteJson, 'utf8');
+          notifyCacheWrite(Buffer.byteLength(remoteJson));
           jobStatus.set(zipUrl, {
             phase: 'completed',
             percent: 100,
@@ -1313,7 +1324,9 @@ export async function inspectArchive(zipUrl, options = {}) {
       fileTree
     };
 
-    await fs.promises.writeFile(inspectPath, JSON.stringify(result, null, 2), 'utf8');
+    const resultJson = JSON.stringify(result, null, 2);
+    await fs.promises.writeFile(inspectPath, resultJson, 'utf8');
+    notifyCacheWrite(Buffer.byteLength(resultJson));
 
     jobStatus.set(zipUrl, {
       phase: 'completed',

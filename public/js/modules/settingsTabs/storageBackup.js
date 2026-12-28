@@ -24,8 +24,26 @@ import {
 import { t } from '../../i18n.js';
 import { showToast, formatBytes } from '../uiUtils.js';
 import { updateHeaderAuthUI } from '../authModal.js';
-import { persistSettings } from '../settingsPersist.js';
 import { syncTempTagsFromState } from './tagLists.js';
+
+function formatCacheLimit(mb) {
+  if (mb < 0) return t('settings.cacheDisabledShort', 'Отключён');
+  if (mb === 0) return t('settings.cacheUnlimited', 'Без ограничений');
+  return mb >= 1000
+    ? (mb / 1000).toFixed(1).replace('.0', '') + ' ' + t('unit.gb', 'ГБ')
+    : mb + ' ' + t('unit.mb', 'МБ');
+}
+
+function ensureSelectCacheOption(selectEl, value) {
+  const str = String(value);
+  const exists = Array.from(selectEl.options).some(opt => opt.value === str);
+  if (!exists) {
+    const opt = document.createElement('option');
+    opt.value = str;
+    opt.textContent = formatCacheLimit(value);
+    selectEl.appendChild(opt);
+  }
+}
 
 export async function updateStorageUsageInfo() {
   const storageUsageText = document.getElementById('storageUsageText');
@@ -68,16 +86,35 @@ export async function updateStorageUsageInfo() {
 
   let serverCacheBytes = 0;
   let maxServerCacheMb = (state.settings.maxServerCacheMb !== undefined) ? Number(state.settings.maxServerCacheMb) : 1500;
+  let cacheLimitLockedByEnv = false;
+  let canChangeCacheLimit = true;
   try {
     const data = await fetchCacheInfo();
     if (data && data.success) {
       serverCacheBytes = data.diskCacheBytes || 0;
+      if (data.maxServerCacheMb !== undefined && data.maxServerCacheMb !== null) {
+        maxServerCacheMb = Number(data.maxServerCacheMb);
+        state.settings.maxServerCacheMb = maxServerCacheMb;
+      }
+      cacheLimitLockedByEnv = Boolean(data.cacheLimitLockedByEnv);
+      if (typeof data.canChangeCacheLimit === 'boolean') {
+        canChangeCacheLimit = data.canChangeCacheLimit;
+      }
     }
   } catch {}
 
   const selectMaxServerCache = document.getElementById('selectMaxServerCache');
-  if (selectMaxServerCache && maxServerCacheMb !== undefined) {
+  if (selectMaxServerCache && Number.isFinite(maxServerCacheMb)) {
+    ensureSelectCacheOption(selectMaxServerCache, maxServerCacheMb);
     selectMaxServerCache.value = String(maxServerCacheMb);
+    selectMaxServerCache.disabled = cacheLimitLockedByEnv || !canChangeCacheLimit;
+    if (cacheLimitLockedByEnv) {
+      selectMaxServerCache.title = t('set.cacheLimitLocked', 'Лимит задан переменной окружения BOORU_MAX_CACHE_MB');
+    } else if (!canChangeCacheLimit) {
+      selectMaxServerCache.title = t('set.cacheLimitOwnerOnly', 'Лимит дискового кэша может менять только владелец сервера');
+    } else {
+      selectMaxServerCache.title = '';
+    }
   }
 
   let quotaBytes = 0;
@@ -104,18 +141,16 @@ export async function updateStorageUsageInfo() {
 
   if (storageMediaCacheText) storageMediaCacheText.textContent = formatBytes(pwaMediaCacheBytes);
   if (storageServerCacheText) {
-    const formattedLimit = maxServerCacheMb > 0
-      ? (maxServerCacheMb >= 1000 ? (maxServerCacheMb / 1000).toFixed(1).replace('.0', '') + ' ' + t('unit.gb', 'ГБ') : maxServerCacheMb + ' ' + t('unit.mb', 'МБ'))
-      : null;
-    const limitLabel = formattedLimit ? ` / ${formattedLimit}` : ` (${t('settings.cacheUnlimited', 'Без лимита')})`;
+    const limitLabel = maxServerCacheMb > 0
+      ? ` / ${formatCacheLimit(maxServerCacheMb)}`
+      : ` (${formatCacheLimit(maxServerCacheMb)})`;
     storageServerCacheText.textContent = `${formatBytes(serverCacheBytes)}${limitLabel}`;
   }
   const storageLimitBadge = document.getElementById('storageLimitBadge');
   if (storageLimitBadge) {
-    storageLimitBadge.textContent = maxServerCacheMb > 0
-      ? (maxServerCacheMb >= 1000 ? (maxServerCacheMb / 1000).toFixed(1).replace('.0', '') + ' ' + t('unit.gb', 'ГБ') : maxServerCacheMb + ' ' + t('unit.mb', 'МБ'))
-      : t('settings.cacheUnlimited', 'Без лимита');
+    storageLimitBadge.textContent = formatCacheLimit(maxServerCacheMb);
   }
+  return { serverCacheBytes, maxServerCacheMb, cacheLimitLockedByEnv, canChangeCacheLimit };
 }
 
 export async function updateDiscoveredAliasesUI() {
@@ -242,14 +277,33 @@ export function initStorageBackup({ applySettingsToUIAndState, onDataImported, o
 
   const selectMaxServerCache = document.getElementById('selectMaxServerCache');
   if (selectMaxServerCache) {
-    selectMaxServerCache.addEventListener('change', () => {
-      const val = parseInt(selectMaxServerCache.value, 10);
-      state.settings.maxServerCacheMb = val;
-      persistSettings({ maxServerCacheMb: val });
-      updateStorageUsageInfo();
-      showToast(t('set.cacheLimitChanged', 'Лимит серверного кэша: {v}').replace('{v}',
-        val > 0 ? (val >= 1000 ? (val / 1000).toFixed(1) + ' ' + t('unit.gb', 'ГБ') : val + ' ' + t('unit.mb', 'МБ')) : t('settings.cacheUnlimited', 'Без ограничений')
-      ));
+    selectMaxServerCache.addEventListener('change', async () => {
+      const val = Number.parseInt(selectMaxServerCache.value, 10);
+      if (Number.isNaN(val)) return;
+      selectMaxServerCache.disabled = true;
+      try {
+        const res = await saveSettings({ ...state.settings, maxServerCacheMb: val });
+        const applied = res?.settings?.maxServerCacheMb;
+        if (applied !== undefined && Number.isFinite(Number(applied))) {
+          state.settings.maxServerCacheMb = Number(applied);
+          saveLocalSettings(state.settings);
+        }
+        const info = await updateStorageUsageInfo();
+        const effective = info?.maxServerCacheMb ?? state.settings.maxServerCacheMb;
+        if (info?.cacheLimitLockedByEnv) {
+          showToast(t('set.cacheLimitLocked', 'Лимит задан переменной окружения BOORU_MAX_CACHE_MB'));
+        } else if (info?.canChangeCacheLimit === false || (applied !== undefined && Number(applied) !== val)) {
+          showToast(t('set.cacheLimitOwnerOnly', 'Лимит дискового кэша может менять только владелец сервера'));
+        } else {
+          showToast(t('set.cacheLimitChanged', 'Лимит серверного кэша: {v}').replace('{v}', formatCacheLimit(effective)));
+        }
+      } catch (err) {
+        showToast(t('set.errorPrefix', 'Ошибка: {m}').replace('{m}', err?.message || t('set.serverUnreachable', 'Не удалось связаться с сервером')));
+        await updateStorageUsageInfo().catch(() => {});
+      } finally {
+        selectMaxServerCache.disabled = false;
+        await updateStorageUsageInfo().catch(() => {});
+      }
     });
   }
 

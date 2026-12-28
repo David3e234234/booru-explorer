@@ -11,6 +11,8 @@ import { logInfo, logError } from '../utils/logger.js';
 import { runMediaJob, acquireMediaJobSlot } from './mediaJobSupervisor.js';
 import { parseRequestAuth, resolveRequestSettings } from '../utils/settingsValidation.js';
 import { sanitizeLogUrl, isDanbooruCredentialHost } from '../utils/hostPolicy.js';
+import { getServerCachePolicy, notifyCacheWrite } from './cacheService.js';
+import { touchCacheFile } from './imageCacheService.js';
 
 const activeThumbnails = new Map();
 
@@ -156,6 +158,7 @@ export async function handleVideoThumbnailRequest(req, res) {
 
   try {
     if (isValidJpegFile(thumbPath)) {
+      touchCacheFile(thumbPath);
       res.setHeader('Content-Type', 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=604800');
       return res.sendFile(thumbPath);
@@ -166,6 +169,7 @@ export async function handleVideoThumbnailRequest(req, res) {
     if (activeThumbnails.has(hash)) {
       const ok = await activeThumbnails.get(hash).catch(() => false);
       if (ok && isValidJpegFile(thumbPath)) {
+        touchCacheFile(thumbPath);
         res.setHeader('Content-Type', 'image/jpeg');
         res.setHeader('Cache-Control', 'public, max-age=604800');
         return res.sendFile(thumbPath);
@@ -182,6 +186,18 @@ export async function handleVideoThumbnailRequest(req, res) {
 
     const success = await generation;
     if (success && isValidJpegFile(thumbPath)) {
+      const cachePolicy = getServerCachePolicy();
+      if (cachePolicy.disabled) {
+        const buf = await fs.promises.readFile(thumbPath);
+        await fs.promises.unlink(thumbPath).catch(() => {});
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        return res.send(buf);
+      }
+      try {
+        const stats = await fs.promises.stat(thumbPath);
+        notifyCacheWrite(stats.size);
+      } catch {}
       res.setHeader('Content-Type', 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=604800');
       return res.sendFile(thumbPath);
@@ -330,6 +346,7 @@ export async function handleTranscodeVideoRequest(req, res) {
     if (activeTranscodes.has(hash)) {
       const finished = await activeTranscodes.get(hash).catch(() => false);
       if (finished && fs.existsSync(cachedVideoPath) && fs.statSync(cachedVideoPath).size > 1024) {
+        touchCacheFile(cachedVideoPath);
         res.setHeader('Content-Type', 'video/mp4');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=604800');
@@ -340,6 +357,7 @@ export async function handleTranscodeVideoRequest(req, res) {
     if (fs.existsSync(cachedVideoPath)) {
       const stats = fs.statSync(cachedVideoPath);
       if (stats.size > 1024) {
+        touchCacheFile(cachedVideoPath);
         res.setHeader('Content-Type', 'video/mp4');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=604800');
@@ -398,8 +416,12 @@ export async function handleTranscodeVideoRequest(req, res) {
       preparedInput.cleanup();
     };
 
-    const tempCachedPath = `${cachedVideoPath}.${process.pid}.${Date.now()}_${Math.random().toString(36).slice(2, 6)}.tmp`;
-    const writeStream = fs.createWriteStream(tempCachedPath);
+    const cachePolicy = getServerCachePolicy();
+    const shouldCacheVideo = !cachePolicy.disabled;
+    const tempCachedPath = shouldCacheVideo
+      ? `${cachedVideoPath}.${process.pid}.${Date.now()}_${Math.random().toString(36).slice(2, 6)}.tmp`
+      : null;
+    const writeStream = shouldCacheVideo ? fs.createWriteStream(tempCachedPath) : null;
 
     const args = [
       '-i', preparedInput.input,
@@ -421,7 +443,9 @@ export async function handleTranscodeVideoRequest(req, res) {
       proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (spawnErr) {
       logError('Transcode', `Не удалось запустить FFmpeg для ${sanitizeLogUrl(targetUrl)}`, spawnErr);
-      try { writeStream.close(); fs.unlinkSync(tempCachedPath); } catch {}
+      if (writeStream) {
+        try { writeStream.close(); fs.unlinkSync(tempCachedPath); } catch {}
+      }
       cleanupInput();
       releaseMediaSlot();
       return res.status(503).send('FFmpeg недоступен на сервере');
@@ -443,6 +467,15 @@ export async function handleTranscodeVideoRequest(req, res) {
       proc.on('close', (code) => {
         cleanupInput();
         if (killTimer) clearTimeout(killTimer);
+        if (!writeStream) {
+          if (code !== 0) {
+            const stderrMsg = Buffer.concat(stderrChunks).toString('utf8').slice(-1000);
+            logError('Transcode', `FFmpeg завершился с кодом ${code} для ${sanitizeLogUrl(targetUrl)}: ${stderrMsg}`);
+          }
+          releaseMediaSlot();
+          resolve(false);
+          return;
+        }
         writeStream.end(async () => {
           if (code === 0 && fs.existsSync(tempCachedPath) && fs.statSync(tempCachedPath).size > 1024) {
             const remuxPath = `${cachedVideoPath}.${process.pid}.${Date.now()}.remux.tmp`;
@@ -464,6 +497,15 @@ export async function handleTranscodeVideoRequest(req, res) {
               const outputPath = remuxCode === 0 ? remuxPath : tempCachedPath;
               await fs.promises.rename(outputPath, cachedVideoPath);
               if (remuxCode === 0) await fs.promises.unlink(tempCachedPath).catch(() => {});
+              try {
+                const latestPolicy = getServerCachePolicy();
+                const stats = await fs.promises.stat(cachedVideoPath);
+                if (latestPolicy.disabled || (!latestPolicy.unlimited && stats.size > latestPolicy.maxBytes)) {
+                  await fs.promises.unlink(cachedVideoPath).catch(() => {});
+                } else {
+                  notifyCacheWrite(stats.size);
+                }
+              } catch {}
               releaseMediaSlot();
               resolve(true);
               return;
@@ -486,23 +528,29 @@ export async function handleTranscodeVideoRequest(req, res) {
         releaseMediaSlot();
         if (killTimer) clearTimeout(killTimer);
         logError('Transcode', `Ошибка процесса FFmpeg для ${sanitizeLogUrl(targetUrl)}`, err);
-        try { writeStream.end(); if (fs.existsSync(tempCachedPath)) fs.unlinkSync(tempCachedPath); } catch {}
+        if (writeStream) {
+          try { writeStream.end(); if (fs.existsSync(tempCachedPath)) fs.unlinkSync(tempCachedPath); } catch {}
+        }
         if (!res.headersSent) res.status(503).send('FFmpeg недоступен на сервере');
         else res.end();
         resolve(false);
       });
     });
 
-    activeTranscodes.set(hash, transcodePromise);
-    const cleanupMap = () => {
-      if (activeTranscodes.get(hash) === transcodePromise) activeTranscodes.delete(hash);
-    };
-    transcodePromise.then(cleanupMap, cleanupMap);
+    if (shouldCacheVideo) {
+      activeTranscodes.set(hash, transcodePromise);
+      const cleanupMap = () => {
+        if (activeTranscodes.get(hash) === transcodePromise) activeTranscodes.delete(hash);
+      };
+      transcodePromise.then(cleanupMap, cleanupMap);
+    }
 
-    // Pipe stdout both to client response (realtime zero-latency playback) and to writeStream (disk caching)
+    // Pipe stdout both to client response (realtime zero-latency playback) and optionally to disk cache
     proc.stdout.on('data', (chunk) => {
       try { res.write(chunk); } catch {}
-      try { writeStream.write(chunk); } catch {}
+      if (writeStream) {
+        try { writeStream.write(chunk); } catch {}
+      }
     });
 
     proc.stderr.on('data', (chunk) => {

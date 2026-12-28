@@ -19,17 +19,20 @@ import {
   sendBooruLike,
   sendBooruFavorite,
   sendBooruAuthorFollow,
-  stripSecretSettings
+  stripSecretSettings,
+  syncServerCacheLimitMb
 } from '../services/storageService.js';
 import { 
   apiPostsCache, 
   tagAutocompleteCache, 
   getDirectoryStats,
-  cleanDiskCacheIfNeeded
+  cleanDiskCacheIfNeeded,
+  getServerCachePolicy,
+  resetCacheTracker
 } from '../services/cacheService.js';
 import { getLocalIpAddress } from '../utils/network.js';
 import { logInfo, logError } from '../utils/logger.js';
-import { authMiddleware, requireAuth, requireOwner } from '../services/userService.js';
+import { authMiddleware, requireAuth, requireOwner, isOwnerRequest } from '../services/userService.js';
 import { testTelegramBot, performTelegramBackup } from '../services/backupService.js';
 import { sanitizeStoredPost } from '../services/storedPostSchema.js';
 import { sanitizeSettingsPatch, parseRequestAuth, resolveRequestSettings } from '../utils/settingsValidation.js';
@@ -44,7 +47,7 @@ router.use(authMiddleware);
 // GET /api/settings
 router.get('/settings', (req, res) => {
   const userId = req.user?.id || null;
-  const settings = getSettings(userId);
+  const settings = { ...getSettings(userId), maxServerCacheMb: getServerCachePolicy().maxMb };
   // An anonymous caller gets the non-secret half only. A logged-out browser does
   // not need the keys - it keeps its own copy and sends them per request in the
   // x-booru-auth header - but anyone on the LAN used to be able to read every
@@ -53,15 +56,31 @@ router.get('/settings', (req, res) => {
 });
 
 // POST /api/settings
-router.post('/settings', (req, res) => {
+router.post('/settings', ah(async (req, res) => {
   const userId = req.user?.id || null;
+  const isOwner = isOwnerRequest(req);
   const incoming = sanitizeSettingsPatch(req.body || {}, { anonymous: !userId });
-  const updated = updateSettings(incoming, userId);
-  if (incoming.maxServerCacheMb !== undefined) {
-    cleanDiskCacheIfNeeded();
+  const cachePolicy = getServerCachePolicy();
+
+  let requestedMaxCacheMb = null;
+  if (isOwner && req.body && req.body.maxServerCacheMb !== undefined) {
+    const ownerCandidate = sanitizeSettingsPatch({ maxServerCacheMb: req.body.maxServerCacheMb });
+    if (ownerCandidate.maxServerCacheMb !== undefined) {
+      requestedMaxCacheMb = ownerCandidate.maxServerCacheMb;
+    }
   }
-  res.json({ success: true, settings: userId ? updated : stripSecretSettings(updated) });
-});
+
+  // Only the owner (or admin-token operator) can change the server-wide cache limit.
+  delete incoming.maxServerCacheMb;
+
+  const updated = updateSettings(incoming, userId);
+  if (isOwner && !cachePolicy.lockedByEnv && requestedMaxCacheMb !== null) {
+    syncServerCacheLimitMb(requestedMaxCacheMb, userId);
+    await cleanDiskCacheIfNeeded(null, { force: true });
+  }
+  const effectiveSettings = { ...updated, maxServerCacheMb: getServerCachePolicy().maxMb };
+  res.json({ success: true, settings: userId ? effectiveSettings : stripSecretSettings(effectiveSettings) });
+}));
 
 // GET /api/favorites
 router.get('/favorites', (req, res) => {
@@ -454,8 +473,7 @@ router.post('/dislikes/sync', (req, res) => {
 
 // GET /api/cache-info
 router.get('/cache-info', ah(async (req, res) => {
-  const userId = req.user?.id || null;
-  const settings = getSettings(userId);
+  const policy = getServerCachePolicy();
   const [thumbs, videos, archives] = await Promise.all([
     getDirectoryStats(THUMBS_DIR),
     getDirectoryStats(VIDEOS_DIR),
@@ -467,7 +485,9 @@ router.get('/cache-info', ah(async (req, res) => {
     success: true,
     diskCacheBytes: totalDiskBytes,
     diskCacheMB: (totalDiskBytes / (1024 * 1024)).toFixed(1),
-    maxServerCacheMb: settings?.maxServerCacheMb !== undefined ? Number(settings.maxServerCacheMb) : 1500,
+    maxServerCacheMb: policy.maxMb,
+    cacheLimitLockedByEnv: policy.lockedByEnv,
+    canChangeCacheLimit: isOwnerRequest(req),
     thumbsCount: thumbs.fileList.length,
     videosCount: videos.fileList.length,
     archivesCount: archives.fileList.length,
@@ -491,6 +511,7 @@ router.post('/cache-clear', requireOwner, async (req, res) => {
 
     const allFiles = [...thumbs.fileList, ...videos.fileList, ...archives.fileList];
     await Promise.allSettled(allFiles.map(f => fs.promises.unlink(f.path).catch(() => {})));
+    resetCacheTracker(0);
 
     logInfo('Cache', `Кэш полностью очищен по запросу пользователя (${allFiles.length} файлов)`);
     res.json({ success: true, message: 'Кэш успешно очищен', deletedCount: allFiles.length });

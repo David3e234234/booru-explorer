@@ -15,6 +15,7 @@ import {
   touchCacheFile,
   writeCacheFileAtomic
 } from './imageCacheService.js';
+import { getServerCachePolicy, notifyCacheWrite } from './cacheService.js';
 
 export { isValidImageBuffer } from './imageCacheService.js';
 
@@ -343,8 +344,13 @@ async function downloadAndCacheImage(req, res, originalUrl, headers, settings) {
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   res.setHeader('Cache-Control', 'public, max-age=604800');
 
-  const cacheFilePath = imageCachePath(originalUrl);
-  await writeCacheFileAtomic(cacheFilePath, buffer).catch(() => {});
+  const cachePolicy = getServerCachePolicy();
+  if (!cachePolicy.disabled && (cachePolicy.unlimited || buffer.length <= cachePolicy.maxBytes)) {
+    const cacheFilePath = imageCachePath(originalUrl);
+    await writeCacheFileAtomic(cacheFilePath, buffer)
+      .then(() => notifyCacheWrite(buffer.length))
+      .catch(() => {});
+  }
   res.send(buffer);
 }
 
@@ -525,8 +531,11 @@ export async function getOrFetchImageBuffer(imageUrl, currentSettings = null) {
       return null;
     }
 
-    if (buf.length <= MAX_CACHED_IMAGE_BYTES) {
-      writeCacheFileAtomic(cacheFilePath, buf).catch(() => {});
+    const cachePolicy = getServerCachePolicy();
+    if (!cachePolicy.disabled && (cachePolicy.unlimited || buf.length <= cachePolicy.maxBytes) && buf.length <= MAX_CACHED_IMAGE_BYTES) {
+      writeCacheFileAtomic(cacheFilePath, buf)
+        .then(() => notifyCacheWrite(buf.length))
+        .catch(() => {});
     }
 
     return { buffer: buf, fromDisk: false };

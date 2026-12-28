@@ -614,7 +614,10 @@ export function initSettingsModal({ onSettingsChanged, onDataImported, onUpdateF
       const inputTgChat = document.getElementById('inputTelegramChatId');
       const selectTgInterval = document.getElementById('selectTelegramBackupInterval');
       const selectMaxServerCache = document.getElementById('selectMaxServerCache');
-      const maxServerCacheMbVal = selectMaxServerCache ? (parseInt(selectMaxServerCache.value, 10)) : (state.settings.maxServerCacheMb !== undefined ? state.settings.maxServerCacheMb : 1500);
+      const parsedMaxServerCache = selectMaxServerCache ? Number.parseInt(selectMaxServerCache.value, 10) : NaN;
+      const maxServerCacheMbVal = !Number.isNaN(parsedMaxServerCache)
+        ? parsedMaxServerCache
+        : (state.settings.maxServerCacheMb !== undefined ? state.settings.maxServerCacheMb : 1500);
 
       const tags = getTempTags();
       const updated = {

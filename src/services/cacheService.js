@@ -83,57 +83,221 @@ export async function getDirectoryStats(dirPath) {
   return { totalBytes, fileList };
 }
 
-import { getSettings } from './storageService.js';
+import { getStoredServerCacheLimitMb } from './storageService.js';
 
-export async function cleanDiskCacheIfNeeded(explicitMaxBytes = null) {
+const STALE_TEMP_AGE_MS = 30 * 60 * 1000;
+const DISABLED_ARCHIVE_GRACE_MS = 60 * 1000;
+const WRITE_CLEANUP_DEBOUNCE_MS = 300;
+const PERIODIC_CACHE_CHECK_MS = 5 * 60 * 1000;
+const ARCHIVE_ENTRY_PATTERN = /^([a-f0-9]{32})_\d+\./;
+
+let trackedBytes = null;
+let writesSinceScanBytes = 0;
+let cleaningPromise = null;
+let recheckPending = false;
+let debounceTimer = null;
+
+function parseEnvCacheLimitMb() {
+  const raw = process.env.BOORU_MAX_CACHE_MB;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const parsed = Number.parseInt(String(raw).trim(), 10);
+  if (!Number.isInteger(parsed) || parsed < -1 || parsed > 102400) return null;
+  return parsed;
+}
+
+export function getServerCachePolicy() {
+  const envMb = parseEnvCacheLimitMb();
+  const lockedByEnv = envMb !== null;
+  const maxMb = lockedByEnv ? envMb : getStoredServerCacheLimitMb();
+  const disabled = maxMb < 0;
+  const unlimited = maxMb === 0;
+  const maxBytes = disabled ? 0 : (unlimited ? Infinity : maxMb * 1024 * 1024);
+  return { maxMb, maxBytes, disabled, unlimited, lockedByEnv };
+}
+
+export function resetCacheTracker(bytes = 0) {
+  trackedBytes = Math.max(0, Number(bytes) || 0);
+  writesSinceScanBytes = 0;
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+}
+
+function scheduleWriteCleanup() {
+  if (debounceTimer) return;
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    void cleanDiskCacheIfNeeded(null, { fromWriteTrigger: true });
+  }, WRITE_CLEANUP_DEBOUNCE_MS);
+  if (debounceTimer && typeof debounceTimer.unref === 'function') {
+    debounceTimer.unref();
+  }
+}
+
+export function notifyCacheWrite(bytes = 0) {
+  const policy = getServerCachePolicy();
+  if (policy.unlimited) return;
+  const delta = Math.max(0, Number(bytes) || 0);
+  writesSinceScanBytes += delta;
+  if (trackedBytes !== null) {
+    trackedBytes += delta;
+  }
+
+  const unknownThreshold = Math.min(2 * 1024 * 1024, Math.max(256 * 1024, Math.floor(policy.maxBytes * 0.05)));
+  const periodicWriteThreshold = Math.max(4 * 1024 * 1024, Math.floor(policy.maxBytes * 0.1));
+  const shouldClean = policy.disabled
+    || (trackedBytes === null && writesSinceScanBytes >= unknownThreshold)
+    || (trackedBytes !== null && trackedBytes > policy.maxBytes)
+    || writesSinceScanBytes >= periodicWriteThreshold;
+
+  if (shouldClean) {
+    scheduleWriteCleanup();
+  }
+}
+
+function isTempCacheFile(filePath) {
+  return filePath.endsWith('.tmp') || filePath.endsWith('.downloading');
+}
+
+async function runDiskCacheCleanup(explicitMaxBytes = null, options = {}) {
   try {
-    let maxBytes = explicitMaxBytes;
-    if (maxBytes === null || maxBytes === undefined) {
-      try {
-        const settings = getSettings();
-        const mb = Number(settings?.maxServerCacheMb);
-        if (mb === 0) {
-          return; // 0 = unlimited
-        }
-        if (mb > 0) {
-          maxBytes = mb * 1024 * 1024;
-        } else {
-          maxBytes = 1.5 * 1024 * 1024 * 1024;
-        }
-      } catch {
-        maxBytes = 1.5 * 1024 * 1024 * 1024;
+    let disabled;
+    let unlimited;
+    let maxBytes;
+
+    if (explicitMaxBytes !== null && explicitMaxBytes !== undefined) {
+      const numeric = Number(explicitMaxBytes);
+      disabled = !Number.isFinite(numeric) || numeric <= 0;
+      unlimited = false;
+      maxBytes = disabled ? 0 : numeric;
+    } else {
+      const policy = getServerCachePolicy();
+      disabled = policy.disabled;
+      unlimited = policy.unlimited;
+      maxBytes = policy.maxBytes;
+    }
+
+    const now = Date.now();
+    const [thumbs, videos, archives] = await Promise.all([
+      getDirectoryStats(THUMBS_DIR),
+      getDirectoryStats(VIDEOS_DIR),
+      getDirectoryStats(ARCHIVES_DIR)
+    ]);
+
+    let totalBytes = thumbs.totalBytes + videos.totalBytes + archives.totalBytes;
+    const removedPaths = new Set();
+
+    // Remove orphaned temp files from aborted downloads or crashed FFmpeg runs.
+    const allWithDir = [
+      ...thumbs.fileList.map(f => ({ ...f, dir: THUMBS_DIR })),
+      ...videos.fileList.map(f => ({ ...f, dir: VIDEOS_DIR })),
+      ...archives.fileList.map(f => ({ ...f, dir: ARCHIVES_DIR }))
+    ];
+
+    for (const file of allWithDir) {
+      if (!isTempCacheFile(file.path)) continue;
+      if (options.cleanAllTemp === true || (now - file.mtime > STALE_TEMP_AGE_MS)) {
+        try {
+          await fs.promises.unlink(file.path);
+          totalBytes -= file.size;
+          removedPaths.add(file.path);
+        } catch {}
       }
     }
 
-    if (!maxBytes || maxBytes <= 0) return;
+    if (!unlimited && (disabled || totalBytes > maxBytes)) {
+      const targetBytes = disabled ? 0 : Math.floor(maxBytes * 0.75);
+      const label = disabled ? 'отключён (0 MB)' : `${(maxBytes / 1024 / 1024).toFixed(1)} MB`;
+      logInfo('Cache', `Превышен лимит кэша (${(totalBytes / 1024 / 1024).toFixed(1)} MB / ${label}). Автоочистка LRU...`);
 
-    const thumbs = await getDirectoryStats(THUMBS_DIR);
-    const videos = await getDirectoryStats(VIDEOS_DIR);
-    const archives = await getDirectoryStats(ARCHIVES_DIR);
-    let totalBytes = thumbs.totalBytes + videos.totalBytes + archives.totalBytes;
+      const archiveSizeByPath = new Map(archives.fileList.map(f => [f.path, f.size]));
+      const candidates = allWithDir.filter((file) => {
+        if (removedPaths.has(file.path)) return false;
+        if (isTempCacheFile(file.path)) return false;
+        if (disabled && options.fromWriteTrigger && file.dir === ARCHIVES_DIR && (now - file.mtime < DISABLED_ARCHIVE_GRACE_MS)) {
+          return false;
+        }
+        return true;
+      });
+      candidates.sort((a, b) => a.mtime - b.mtime);
 
-    if (totalBytes > maxBytes) {
-      logInfo('Cache', `Превышен лимит кэша (${(totalBytes / 1024 / 1024).toFixed(1)} MB / ${(maxBytes / 1024 / 1024).toFixed(1)} MB). Автоочистка LRU...`);
-      const allFiles = [...thumbs.fileList, ...videos.fileList, ...archives.fileList]
-        .filter(file => !file.path.endsWith('.tmp') && !file.path.endsWith('.downloading'));
-      allFiles.sort((a, b) => a.mtime - b.mtime);
-
-      for (const f of allFiles) {
-        if (totalBytes <= maxBytes * 0.75) break;
+      for (const f of candidates) {
+        if (totalBytes <= targetBytes) break;
+        if (removedPaths.has(f.path)) continue;
         try {
           await fs.promises.unlink(f.path);
           totalBytes -= f.size;
+          removedPaths.add(f.path);
         } catch {}
+
+        // Avoid leaving half-evicted archive manifests pointing at missing files.
+        if (f.dir === ARCHIVES_DIR) {
+          const match = path.basename(f.path).match(ARCHIVE_ENTRY_PATTERN);
+          if (match) {
+            const manifestPath = path.join(ARCHIVES_DIR, `${match[1]}.manifest.json`);
+            if (!removedPaths.has(manifestPath)) {
+              const manifestSize = archiveSizeByPath.get(manifestPath) || 0;
+              try {
+                await fs.promises.unlink(manifestPath);
+                totalBytes -= manifestSize;
+                removedPaths.add(manifestPath);
+              } catch {}
+            }
+          }
+        }
       }
-      logInfo('Cache', `Автоочистка завершена. Новый размер кэша: ${(totalBytes / 1024 / 1024).toFixed(1)} MB`);
+      logInfo('Cache', `Автоочистка завершена. Новый размер кэша: ${(Math.max(0, totalBytes) / 1024 / 1024).toFixed(1)} MB`);
     }
+
+    trackedBytes = Math.max(0, totalBytes);
+    writesSinceScanBytes = 0;
   } catch (err) {
     logError('Cache', 'Ошибка очистки дискового кэша', err);
   }
 }
 
-// Periodic check every 30 minutes
-const cacheInterval = setInterval(() => cleanDiskCacheIfNeeded(), 30 * 60 * 1000);
+export async function cleanDiskCacheIfNeeded(explicitMaxBytes = null, options = {}) {
+  const mustRunFresh = explicitMaxBytes !== null && explicitMaxBytes !== undefined
+    || Boolean(options.force)
+    || Boolean(options.cleanAllTemp);
+
+  if (cleaningPromise) {
+    if (mustRunFresh) {
+      await cleaningPromise.catch(() => {});
+    } else {
+      recheckPending = true;
+      return cleaningPromise;
+    }
+  }
+
+  cleaningPromise = (async () => {
+    try {
+      await runDiskCacheCleanup(explicitMaxBytes, options);
+      while (recheckPending) {
+        recheckPending = false;
+        await runDiskCacheCleanup(null, { fromWriteTrigger: true });
+      }
+    } finally {
+      cleaningPromise = null;
+    }
+  })();
+
+  return cleaningPromise;
+}
+
+// Periodic check every 5 minutes
+const cacheInterval = setInterval(() => {
+  void cleanDiskCacheIfNeeded();
+}, PERIODIC_CACHE_CHECK_MS);
 if (cacheInterval && typeof cacheInterval.unref === 'function') {
   cacheInterval.unref();
+}
+
+export function stopCacheInterval() {
+  clearInterval(cacheInterval);
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
 }

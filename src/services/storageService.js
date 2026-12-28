@@ -78,20 +78,70 @@ const ENV_OVERRIDES = (() => {
 let inMemorySettings = null;
 let inMemorySettingsBackend = null;
 
-// On-disk settings, without the environment overlay
-function readSettingsRaw(userId) {
+// Raw stored settings document without DEFAULT_SETTINGS or ENV_OVERRIDES overlay.
+function readSettingsDocumentRaw(userId = null) {
   const filePath = getUserFilePath(userId, SETTINGS_FILE, 'settings.json');
-  const backendKey = sqliteStore.backendFingerprint();
-  if (!userId && inMemorySettings && inMemorySettingsBackend === backendKey) return inMemorySettings;
   const raw = sqliteStore.isActive()
     ? sqliteStore.kvGet(`settings:${scopeOf(userId)}`, {})
     : readJsonFile(filePath, {});
+  return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+}
+
+function parseCacheLimitMb(rawValue) {
+  if (rawValue === undefined || rawValue === null || rawValue === '') return null;
+  const parsed = Number.parseInt(rawValue, 10);
+  if (!Number.isInteger(parsed) || parsed < -1 || parsed > 102400) return null;
+  return parsed;
+}
+
+// On-disk settings, without the environment overlay
+function readSettingsRaw(userId) {
+  const backendKey = sqliteStore.backendFingerprint();
+  if (!userId && inMemorySettings && inMemorySettingsBackend === backendKey) return inMemorySettings;
+  const raw = readSettingsDocumentRaw(userId);
   const settings = { ...DEFAULT_SETTINGS, ...raw };
   if (!userId) {
     inMemorySettings = settings;
     inMemorySettingsBackend = backendKey;
   }
   return settings;
+}
+
+// Resolve the effective server-wide disk cache limit (MB) from persisted state.
+// Historically POST /api/settings wrote maxServerCacheMb only into the owner's
+// user scope while cacheService read the global scope (still at default 1500).
+// Prefer an explicit non-default global value, then the owner's stored value.
+export function getStoredServerCacheLimitMb() {
+  const rawGlobal = readSettingsDocumentRaw(null);
+  const globalVal = parseCacheLimitMb(rawGlobal.maxServerCacheMb);
+  const owner = getUsersIndex()[0];
+  const ownerVal = owner?.id ? parseCacheLimitMb(readSettingsDocumentRaw(owner.id).maxServerCacheMb) : null;
+
+  if (globalVal !== null && globalVal !== DEFAULT_SETTINGS.maxServerCacheMb) {
+    return globalVal;
+  }
+  if (ownerVal !== null) {
+    return ownerVal;
+  }
+  if (globalVal !== null) {
+    return globalVal;
+  }
+  return DEFAULT_SETTINGS.maxServerCacheMb;
+}
+
+// Persist maxServerCacheMb to global scope and keep the acting/owner scopes in sync.
+export function syncServerCacheLimitMb(maxServerCacheMb, actingUserId = null) {
+  const cleanVal = parseCacheLimitMb(maxServerCacheMb);
+  if (cleanVal === null) return null;
+  updateSettings({ maxServerCacheMb: cleanVal }, null);
+  if (actingUserId) {
+    updateSettings({ maxServerCacheMb: cleanVal }, actingUserId);
+  }
+  const owner = getUsersIndex()[0];
+  if (owner?.id && owner.id !== actingUserId) {
+    updateSettings({ maxServerCacheMb: cleanVal }, owner.id);
+  }
+  return cleanVal;
 }
 
 // Settings without the environment overlay, for flows that must not leak

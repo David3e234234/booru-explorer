@@ -27,6 +27,7 @@ import { initBackupScheduler } from './src/services/backupService.js';
 import { flushPendingWrites, flushPendingWritesSync, compactStoredCollections } from './src/services/storageService.js';
 import { migrateLegacyJson } from './src/services/sqliteStore.js';
 import { cleanupStaleUserArtifacts } from './src/services/userService.js';
+import { cleanDiskCacheIfNeeded } from './src/services/cacheService.js';
 import { setRuntimePort } from './src/utils/runtimeState.js';
 
 // Import any remaining legacy JSON user data into SQLite (no-op when already
@@ -47,6 +48,11 @@ async function runStartupMaintenance() {
     await compactStoredCollections();
   } catch (err) {
     console.error('[Startup] Не удалось компактизировать коллекции:', err.message);
+  }
+  try {
+    await cleanDiskCacheIfNeeded(null, { cleanAllTemp: true });
+  } catch (err) {
+    console.error('[Startup] Не удалось очистить дисковый кэш:', err.message);
   }
 }
 

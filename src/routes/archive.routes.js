@@ -10,6 +10,7 @@ import { parseRequestAuth, resolveRequestSettings } from '../utils/settingsValid
 import { getSettings } from '../services/storageService.js';
 import { isSafeExternalUrlResolved, fetchSafe } from '../utils/network.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
+import { touchCacheFile } from '../services/imageCacheService.js';
 
 const router = express.Router();
 // Download and extraction routes are expensive and get the normal budget. Status
@@ -143,6 +144,8 @@ router.get('/file', archiveLimiter, async (req, res) => {
 
     // Key and extension come from the manifest entry, never from user input
     const filePath = path.join(ARCHIVES_DIR, `${key}_${item.n}.${item.ext}`);
+    touchCacheFile(filePath);
+    touchCacheFile(manifestPath);
     res.setHeader('Cache-Control', 'private, max-age=604800');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");

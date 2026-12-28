@@ -457,14 +457,30 @@ export function requireAuth(req, res, next) {
   next();
 }
 
+function checkAdminTokenHeader(req) {
+  const adminToken = String(process.env.BOORU_ADMIN_TOKEN || '').trim();
+  if (!adminToken) return { configured: false, matched: false };
+  const provided = String(req?.headers?.['x-booru-admin-token'] || '');
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(adminToken);
+  const matched = providedBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(providedBuffer, expectedBuffer);
+  return { configured: true, matched };
+}
+
+export function isOwnerRequest(req) {
+  const admin = checkAdminTokenHeader(req);
+  if (admin.configured) return admin.matched;
+  const user = resolveRequestUser(req);
+  if (!user) return false;
+  const owner = getUsersList()[0];
+  return Boolean(owner && owner.id === user.id);
+}
+
 export function requireOwner(req, res, next) {
   const user = resolveRequestUser(req);
-  const adminToken = String(process.env.BOORU_ADMIN_TOKEN || '').trim();
-  if (adminToken) {
-    const provided = String(req.headers['x-booru-admin-token'] || '');
-    const providedBuffer = Buffer.from(provided);
-    const expectedBuffer = Buffer.from(adminToken);
-    if (providedBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(providedBuffer, expectedBuffer)) {
+  const admin = checkAdminTokenHeader(req);
+  if (admin.configured) {
+    if (admin.matched) {
       // The token is the credential on its own. Requiring a session here would make
       // every server-wide operation unreachable for a token-only operator.
       if (user) req.user = user;

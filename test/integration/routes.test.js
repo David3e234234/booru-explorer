@@ -314,6 +314,71 @@ describe('Express API Integration & Route Tests', () => {
         else process.env.BOORU_ADMIN_TOKEN = previousToken;
       }
     });
+
+    it('POST /api/settings ignores maxServerCacheMb from non-owner callers', async () => {
+      const beforeRes = await fetch(`${baseUrl}/api/cache-info`);
+      const beforeData = await beforeRes.json();
+      assert.strictEqual(beforeData.canChangeCacheLimit, false);
+
+      const res = await fetch(`${baseUrl}/api/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authToken}`
+        },
+        body: JSON.stringify({ maxServerCacheMb: 50 })
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.settings.maxServerCacheMb, beforeData.maxServerCacheMb);
+    });
+
+    it('POST /api/settings lets the owner set maxServerCacheMb and immediately trims disk cache', async () => {
+      const thumbsDir = path.join(testDataDir, 'cache', 'thumbnails');
+      await fs.mkdir(thumbsDir, { recursive: true });
+      const oldThumb = path.join(thumbsDir, 'evict_old.img');
+      const newThumb = path.join(thumbsDir, 'keep_new.img');
+      await fs.writeFile(oldThumb, Buffer.alloc(700 * 1024, 0x42));
+      await fs.writeFile(newThumb, Buffer.alloc(600 * 1024, 0x43));
+      const now = Date.now();
+      await fs.utimes(oldThumb, new Date(now - 20000), new Date(now - 20000));
+      await fs.utimes(newThumb, new Date(now - 1000), new Date(now - 1000));
+
+      const res = await fetch(`${baseUrl}/api/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-booru-admin-token': 'integration-admin-token'
+        },
+        body: JSON.stringify({ maxServerCacheMb: 1 })
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.settings.maxServerCacheMb, 1);
+
+      const infoRes = await fetch(`${baseUrl}/api/cache-info`, {
+        headers: { 'x-booru-admin-token': 'integration-admin-token' }
+      });
+      const info = await infoRes.json();
+      assert.strictEqual(info.maxServerCacheMb, 1);
+      assert.strictEqual(info.canChangeCacheLimit, true);
+      assert.strictEqual(info.cacheLimitLockedByEnv, false);
+
+      const oldExists = await fs.access(oldThumb).then(() => true, () => false);
+      const newExists = await fs.access(newThumb).then(() => true, () => false);
+      assert.strictEqual(oldExists, false);
+      assert.strictEqual(newExists, true);
+
+      // Restore default limit for subsequent tests
+      await fetch(`${baseUrl}/api/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-booru-admin-token': 'integration-admin-token'
+        },
+        body: JSON.stringify({ maxServerCacheMb: 1500 })
+      });
+    });
   });
 
   describe('User Data & Sanitization Routes (/api/favorites, /api/likes, /api/dislikes)', () => {

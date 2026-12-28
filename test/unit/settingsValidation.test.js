@@ -81,6 +81,10 @@ describe('Settings validation', () => {
     assert.strictEqual(sanitizeSettingsPatch({ deepFetchPages: 1000 }).deepFetchPages, undefined);
     assert.strictEqual(sanitizeSettingsPatch({ archiveDownloadThreads: 8 }).archiveDownloadThreads, 8);
     assert.strictEqual(sanitizeSettingsPatch({ archiveDownloadThreads: 99 }).archiveDownloadThreads, undefined);
+    assert.strictEqual(sanitizeSettingsPatch({ maxServerCacheMb: -1 }).maxServerCacheMb, -1);
+    assert.strictEqual(sanitizeSettingsPatch({ maxServerCacheMb: 0 }).maxServerCacheMb, 0);
+    assert.strictEqual(sanitizeSettingsPatch({ maxServerCacheMb: 50 }).maxServerCacheMb, 50);
+    assert.strictEqual(sanitizeSettingsPatch({ maxServerCacheMb: -2 }).maxServerCacheMb, undefined);
   });
 
   it('rejects invalid enum and boolean values', () => {

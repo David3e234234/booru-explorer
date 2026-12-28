@@ -41,7 +41,7 @@ const BOOLEAN_FIELDS = [
 
 const INTEGER_RANGES = {
   deepFetchPages: [1, 6],
-  maxServerCacheMb: [0, 102400],
+  maxServerCacheMb: [-1, 102400],
   archiveDownloadThreads: [1, 8],
   itemsPerPage: [10, 200]
 };

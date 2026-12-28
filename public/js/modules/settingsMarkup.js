@@ -1066,7 +1066,10 @@ const MARKUP = `
                   <span class="storage-limit-badge" id="storageLimitBadge" style="font-size: 11px; color: var(--accent-primary);">1.5 ГБ</span>
                 </div>
                 <select id="selectMaxServerCache" class="settings-select" style="width: 100%;">
-                  <option value="250" data-i18n="settings.cache250">250 МБ (Минимальный)</option>
+                  <option value="-1" data-i18n="settings.cacheDisabled">Отключён (не хранить на диске)</option>
+                  <option value="50" data-i18n="settings.cache50">50 МБ (Экономный)</option>
+                  <option value="100" data-i18n="settings.cache100">100 МБ (Малый)</option>
+                  <option value="250" data-i18n="settings.cache250">250 МБ</option>
                   <option value="500" data-i18n="settings.cache500">500 МБ</option>
                   <option value="1000" data-i18n="settings.cache1000">1 ГБ</option>
                   <option value="1500" selected data-i18n="settings.cache1500">1.5 ГБ (Рекомендуется)</option>

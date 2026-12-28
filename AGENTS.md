@@ -70,6 +70,7 @@ Runtime dependencies are kept minimal and must stay `0 vulnerabilities` under `n
 
 - `PORT` and `SERVER_PORT` set the port; `--port=N` has priority.
 - `BOORU_DATA_DIR` overrides the data root. Tests always create a temporary directory.
+- `BOORU_MAX_CACHE_MB` overrides and locks the server-wide disk media cache limit in MB (`-1` disables disk caching, `0` unlimited, `1..102400` cap).
 - `BOORU_STORAGE_BACKEND=json` forces the legacy JSON storage path instead of SQLite (`data/booru.db`), for operations and tests.
 - `SESSION_SECRET` signs bearer tokens. Set it explicitly in multi-instance deployments.
 - `BOORU_ADMIN_TOKEN` enables token-based owner access through `x-booru-admin-token`.
@@ -243,7 +244,8 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
 - Media proxy allows raster images, video and audio only. HTML, JavaScript, SVG and unknown content are rejected.
 - Per-source media proxying (`siteMediaProxy: { [site]: 'default' | 'server' | 'direct' }`) lets users configure direct CDN loading or server-proxied caching per board. `shouldProxyMedia({ site, url, type, settings })` in `public/js/api.js` is the single source of truth for routing client media requests.
 - Image bodies are streamed with a 30 MB byte cap, validated by signature, cached atomically and served with `nosniff` plus a sandbox CSP.
-- Disk image cache is LRU-by-access: cache hits update mtime through `touchCacheFile()`.
+- Disk media cache (`THUMBS_DIR`, `VIDEOS_DIR`, `ARCHIVES_DIR`) is governed by `getServerCachePolicy()` in `cacheService.js`: `BOORU_MAX_CACHE_MB` env var overrides persisted state, otherwise `getStoredServerCacheLimitMb()` reads the global scope (with fallback to the owner's stored value for legacy saves). `maxServerCacheMb` accepts `-1` (disabled: proxy/video handlers skip disk storage), `0` (unlimited), or `1..102400` MB; only the owner (`isOwnerRequest(req)`) can change it via `POST /api/settings`, which syncs global/owner scopes via `syncServerCacheLimitMb()` and awaits immediate cleanup.
+- Cleanup (`cleanDiskCacheIfNeeded()`) runs on startup (`cleanAllTemp: true`), after owner limit changes (`force: true`), debounced on media writes (`notifyCacheWrite()`), and every 5 minutes. Stale `.tmp`/`.downloading` files (>30 min) are pruned, cache hits update mtime through `touchCacheFile()` (images, video thumbs, transcoded MP4s, archive manifests/entries), and evicting an extracted archive entry also removes its sibling `<key>.manifest.json`.
 - FFmpeg never receives a remote URL. Remote media is first downloaded through `fetchSafe()` into a bounded local temp file, then processed and cleaned up.
 - FFmpeg concurrency is split per kind by `mediaJobSupervisor.js`: transcodes are CPU-bound (2 parallel, queue 32), thumbnails are I/O-bound (6 parallel, queue 48). A saturated transcode pool must never stall gallery thumbnails; never merge the budgets back into one global counter.
 - Each thumbnail request carries a shorter remote-input budget (45s vs 120s for transcode): a slow upstream must fail fast to the SVG placeholder instead of pinning a slot. Per-hash dedup maps cover the remaining duplicate-request case.
