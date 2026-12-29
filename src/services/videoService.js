@@ -1,10 +1,12 @@
 import crypto from 'crypto';
+import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
 import { spawn } from 'child_process';
 import { THUMBS_DIR, VIDEOS_DIR, ARCHIVES_DIR, BROWSER_USER_AGENT } from '../config/constants.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 import { resolveSiteFromUrl, isSafeExternalUrl, isSafeExternalUrlResolved, fetchSafe, resolveSiteReferer } from '../utils/network.js';
 import { getSettings } from './storageService.js';
 import { logInfo, logError } from '../utils/logger.js';
@@ -13,6 +15,50 @@ import { parseRequestAuth, resolveRequestSettings } from '../utils/settingsValid
 import { sanitizeLogUrl, isDanbooruCredentialHost } from '../utils/hostPolicy.js';
 import { getServerCachePolicy, notifyCacheWrite } from './cacheService.js';
 import { touchCacheFile } from './imageCacheService.js';
+
+function applyLowProcessPriority(proc) {
+  if (!proc || !proc.pid) return;
+  try {
+    os.setPriority(proc.pid, os.constants?.priority?.PRIORITY_BELOW_NORMAL ?? 10);
+  } catch {}
+}
+
+export function buildFfmpegThumbnailArgs({ ssTime, inputPath, scaleFilter, qScale, outputPath, threads }) {
+  const t = String(Math.max(1, Number(threads) || 1));
+  return [
+    '-threads', t,
+    '-ss', ssTime,
+    '-i', inputPath,
+    '-vframes', '1',
+    '-vf', scaleFilter,
+    '-q:v', qScale,
+    '-threads', t,
+    '-filter_threads', '1',
+    '-y',
+    outputPath
+  ];
+}
+
+export function buildFfmpegTranscodeArgs({ inputPath, scaleFilter, targetCrf, threads }) {
+  const t = String(Math.max(1, Number(threads) || 1));
+  return [
+    '-threads', t,
+    '-i', inputPath,
+    '-vf', scaleFilter,
+    '-c:v', 'libx264',
+    '-preset', 'ultrafast',
+    '-tune', 'zerolatency',
+    '-crf', targetCrf,
+    '-threads', t,
+    '-filter_threads', '1',
+    '-c:a', 'aac',
+    '-b:a', '96k',
+    '-ac', '2',
+    '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+    '-f', 'mp4',
+    'pipe:1'
+  ];
+}
 
 const activeThumbnails = new Map();
 
@@ -251,15 +297,15 @@ function generateThumbnail(req, targetUrl, quality, thumbPath) {
     const extractFrame = (ssTime) => {
       return new Promise((resolve) => {
         const tempThumbPath = `${thumbPath}.${process.pid}.${Date.now()}_${Math.random().toString(36).slice(2, 8)}.tmp`;
-        const args = [
-          '-ss', ssTime,
-          '-i', prepared.input,
-          '-vframes', '1',
-          '-vf', scaleFilter,
-          '-q:v', qScale,
-          '-y',
-          tempThumbPath
-        ];
+        const cpuProfile = getRuntimeCpuProfile();
+        const args = buildFfmpegThumbnailArgs({
+          ssTime,
+          inputPath: prepared.input,
+          scaleFilter,
+          qScale,
+          outputPath: tempThumbPath,
+          threads: cpuProfile.ffmpegThreads.thumbnail
+        });
         let proc;
         let settled = false;
         let killTimer = null;
@@ -273,6 +319,7 @@ function generateThumbnail(req, targetUrl, quality, thumbPath) {
 
         try {
           proc = spawn('ffmpeg', args);
+          applyLowProcessPriority(proc);
         } catch {
           finish(false);
           return;
@@ -328,6 +375,11 @@ function generateThumbnail(req, targetUrl, quality, thumbPath) {
 const activeTranscodes = new Map();
 
 export async function handleTranscodeVideoRequest(req, res) {
+  const cpuProfile = getRuntimeCpuProfile();
+  if (cpuProfile.disableTranscode) {
+    return res.status(503).send('Серверное транскодирование отключено настройками сервера');
+  }
+
   let targetUrl = req.query.url;
   if (Array.isArray(targetUrl)) targetUrl = targetUrl[0];
   const quality = normalizeQuality(req.query.quality, TRANSCODE_QUALITIES, '480p');
@@ -344,7 +396,25 @@ export async function handleTranscodeVideoRequest(req, res) {
 
   try {
     if (activeTranscodes.has(hash)) {
-      const finished = await activeTranscodes.get(hash).catch(() => false);
+      const existing = activeTranscodes.get(hash);
+      existing.waiters += 1;
+      let waiterReleased = false;
+      const releaseWaiter = () => {
+        if (waiterReleased) return;
+        waiterReleased = true;
+        existing.waiters = Math.max(0, existing.waiters - 1);
+        if (existing.waiters === 0) existing.abortIfUnused();
+      };
+      res.on('close', () => {
+        if (!res.writableEnded) releaseWaiter();
+      });
+      let finished = false;
+      try {
+        finished = await existing.promise.catch(() => false);
+      } finally {
+        releaseWaiter();
+      }
+      if (res.writableEnded || res.destroyed) return;
       if (finished && fs.existsSync(cachedVideoPath) && fs.statSync(cachedVideoPath).size > 1024) {
         touchCacheFile(cachedVideoPath);
         res.setHeader('Content-Type', 'video/mp4');
@@ -396,16 +466,44 @@ export async function handleTranscodeVideoRequest(req, res) {
       return res.status(err.statusCode || 503).send(err.message);
     }
 
+    const downloadController = new AbortController();
+    let ownerDisconnected = false;
+    let proc = null;
+    let abortedByDisconnect = false;
+
+    const transcodeState = {
+      waiters: 1,
+      promise: null,
+      abortIfUnused() {
+        if (transcodeState.waiters > 0) return;
+        abortedByDisconnect = true;
+        try { downloadController.abort(); } catch {}
+        try {
+          if (proc && !proc.killed) proc.kill('SIGKILL');
+        } catch {}
+      }
+    };
+
+    const onOwnerClose = () => {
+      if (ownerDisconnected || res.writableEnded) return;
+      ownerDisconnected = true;
+      transcodeState.waiters = Math.max(0, transcodeState.waiters - 1);
+      transcodeState.abortIfUnused();
+    };
+    res.on('close', onOwnerClose);
+
     let preparedInput;
     try {
-      preparedInput = await prepareFfmpegInput(targetUrl, currentSettings);
+      preparedInput = await prepareFfmpegInput(targetUrl, currentSettings, downloadController.signal);
     } catch (err) {
       releaseMediaSlot();
+      if (ownerDisconnected || downloadController.signal.aborted) return;
       logError('Transcode', `Не удалось загрузить источник ${sanitizeLogUrl(targetUrl)}`, err);
       return res.status(502).send('Не удалось загрузить видео');
     }
     if (!preparedInput) {
       releaseMediaSlot();
+      if (ownerDisconnected) return;
       logError('Transcode', `Недопустимый источник для транскодирования: ${sanitizeLogUrl(targetUrl)}`);
       return res.status(400).send('Недопустимый источник видео');
     }
@@ -416,6 +514,12 @@ export async function handleTranscodeVideoRequest(req, res) {
       preparedInput.cleanup();
     };
 
+    if (ownerDisconnected && transcodeState.waiters === 0) {
+      cleanupInput();
+      releaseMediaSlot();
+      return;
+    }
+
     const cachePolicy = getServerCachePolicy();
     const shouldCacheVideo = !cachePolicy.disabled;
     const tempCachedPath = shouldCacheVideo
@@ -423,24 +527,16 @@ export async function handleTranscodeVideoRequest(req, res) {
       : null;
     const writeStream = shouldCacheVideo ? fs.createWriteStream(tempCachedPath) : null;
 
-    const args = [
-      '-i', preparedInput.input,
-      '-vf', scaleFilter,
-      '-c:v', 'libx264',
-      '-preset', 'ultrafast',
-      '-tune', 'zerolatency',
-      '-crf', targetCrf,
-      '-c:a', 'aac',
-      '-b:a', '96k',
-      '-ac', '2',
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-      '-f', 'mp4',
-      'pipe:1'
-    ];
+    const args = buildFfmpegTranscodeArgs({
+      inputPath: preparedInput.input,
+      scaleFilter,
+      targetCrf,
+      threads: cpuProfile.ffmpegThreads.transcode
+    });
 
-    let proc;
     try {
       proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      applyLowProcessPriority(proc);
     } catch (spawnErr) {
       logError('Transcode', `Не удалось запустить FFmpeg для ${sanitizeLogUrl(targetUrl)}`, spawnErr);
       if (writeStream) {
@@ -468,7 +564,7 @@ export async function handleTranscodeVideoRequest(req, res) {
         cleanupInput();
         if (killTimer) clearTimeout(killTimer);
         if (!writeStream) {
-          if (code !== 0) {
+          if (code !== 0 && !abortedByDisconnect) {
             const stderrMsg = Buffer.concat(stderrChunks).toString('utf8').slice(-1000);
             logError('Transcode', `FFmpeg завершился с кодом ${code} для ${sanitizeLogUrl(targetUrl)}: ${stderrMsg}`);
           }
@@ -477,10 +573,11 @@ export async function handleTranscodeVideoRequest(req, res) {
           return;
         }
         writeStream.end(async () => {
-          if (code === 0 && fs.existsSync(tempCachedPath) && fs.statSync(tempCachedPath).size > 1024) {
+          if (!abortedByDisconnect && code === 0 && fs.existsSync(tempCachedPath) && fs.statSync(tempCachedPath).size > 1024) {
             const remuxPath = `${cachedVideoPath}.${process.pid}.${Date.now()}.remux.tmp`;
             try {
-              const remuxProc = spawn('ffmpeg', ['-y', '-i', tempCachedPath, '-c', 'copy', '-movflags', '+faststart', remuxPath]);
+              const remuxProc = spawn('ffmpeg', ['-threads', '1', '-y', '-i', tempCachedPath, '-c', 'copy', '-movflags', '+faststart', remuxPath]);
+              applyLowProcessPriority(remuxProc);
               const remuxCode = await new Promise((resolveRemux) => {
                 const timer = setTimeout(() => {
                   try { remuxProc.kill('SIGKILL'); } catch {}
@@ -514,7 +611,7 @@ export async function handleTranscodeVideoRequest(req, res) {
               try { if (fs.existsSync(remuxPath)) fs.unlinkSync(remuxPath); } catch {}
             }
           }
-          if (code !== 0) {
+          if (code !== 0 && !abortedByDisconnect) {
             const stderrMsg = Buffer.concat(stderrChunks).toString('utf8').slice(-1000);
             logError('Transcode', `FFmpeg завершился с кодом ${code} для ${sanitizeLogUrl(targetUrl)}: ${stderrMsg}`);
           }
@@ -537,18 +634,22 @@ export async function handleTranscodeVideoRequest(req, res) {
       });
     });
 
+    transcodeState.promise = transcodePromise;
+
     if (shouldCacheVideo) {
-      activeTranscodes.set(hash, transcodePromise);
+      activeTranscodes.set(hash, transcodeState);
       const cleanupMap = () => {
-        if (activeTranscodes.get(hash) === transcodePromise) activeTranscodes.delete(hash);
+        if (activeTranscodes.get(hash) === transcodeState) activeTranscodes.delete(hash);
       };
       transcodePromise.then(cleanupMap, cleanupMap);
     }
 
     // Pipe stdout both to client response (realtime zero-latency playback) and optionally to disk cache
     proc.stdout.on('data', (chunk) => {
-      try { res.write(chunk); } catch {}
-      if (writeStream) {
+      if (!ownerDisconnected && !res.writableEnded && !res.destroyed) {
+        try { res.write(chunk); } catch {}
+      }
+      if (writeStream && !abortedByDisconnect) {
         try { writeStream.write(chunk); } catch {}
       }
     });
@@ -558,7 +659,9 @@ export async function handleTranscodeVideoRequest(req, res) {
     });
 
     proc.stdout.on('end', () => {
-      try { res.end(); } catch {}
+      if (!res.writableEnded && !res.destroyed) {
+        try { res.end(); } catch {}
+      }
     });
 
   } catch (err) {

@@ -223,6 +223,7 @@ export const state = {
   authorAliases: {}, // lowercased alias/name -> Array of lowercased alias variants
   notifications: [],
   unreadNotificationsCount: 0,
+  serverProfile: { lowCpu: false, disablePrefetch: false, disableTranscode: false },
   settings: getInitialSettings(),
   currentViewerIndex: -1,
   isLoading: false,

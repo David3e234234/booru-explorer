@@ -71,6 +71,7 @@ Runtime dependencies are kept minimal and must stay `0 vulnerabilities` under `n
 - `PORT` and `SERVER_PORT` set the port; `--port=N` has priority.
 - `BOORU_DATA_DIR` overrides the data root. Tests always create a temporary directory.
 - `BOORU_MAX_CACHE_MB` overrides and locks the server-wide disk media cache limit in MB (`-1` disables disk caching, `0` unlimited, `1..102400` cap).
+- `BOORU_LOW_CPU=1` enables the low-CPU runtime profile (`src/config/runtimeProfile.js`) for strict free-tier containers (e.g. Wispbyte's 15% average CPU cap): caps FFmpeg threads (`1`) and concurrency (`1` transcode / `1` thumbnail), delays initial author scan to 3 min and floors scan interval to 60 min (1200ms pacing), disables speculative next-page prefetch via `/api/bootstrap` (`serverProfile.disablePrefetch`), caps deep-fetch to 2 pages, caps proxy 404 fallbacks to 4, and lowers Brotli quality to 1. Fine-grained overrides: `BOORU_FFMPEG_THREADS`, `BOORU_FFMPEG_THUMBNAIL_THREADS`, `BOORU_TRANSCODE_CONCURRENCY`, `BOORU_THUMBNAIL_CONCURRENCY`, `BOORU_DISABLE_TRANSCODE`, `BOORU_DISABLE_BACKGROUND_SCAN`, `BOORU_NOTIFICATIONS_INTERVAL_MIN`, `BOORU_BROTLI_QUALITY`, `BOORU_COMPRESSION` (`br|gzip|off`), `BOORU_DISABLE_PREFETCH`, `BOORU_MAX_DEEP_FETCH_PAGES`, `BOORU_MAX_PROXY_FALLBACKS`.
 - `BOORU_STORAGE_BACKEND=json` forces the legacy JSON storage path instead of SQLite (`data/booru.db`), for operations and tests.
 - `SESSION_SECRET` signs bearer tokens. Set it explicitly in multi-instance deployments.
 - `BOORU_ADMIN_TOKEN` enables token-based owner access through `x-booru-admin-token`.
@@ -83,6 +84,7 @@ Runtime dependencies are kept minimal and must stay `0 vulnerabilities` under `n
 
 ```text
 src/config/constants.js        paths, defaults, site registry, secret field list
+src/config/runtimeProfile.js   env-driven CPU profile (default vs BOORU_LOW_CPU=1)
 src/middleware/                request policies such as rate limiting
 src/parsers/                   one module per source plus aggregation in index.js
 src/routes/                    HTTP endpoints grouped by domain
@@ -125,7 +127,7 @@ Large files must be split by responsibility when touched. Preferred existing bou
 - `tagAutocomplete.routes.js`: autocomplete endpoint, independent from search routes
 - `notificationService.js`: background author scanning, new post detection, and scheduler
 - `notifications.routes.js`: in-app notifications endpoints (GET, POST /read, DELETE, POST /check)
-- `src/middleware/smartCompression.js`: native Brotli (quality 4) with gzip fallback, skipping binary/media/archive streaming routes
+- `src/middleware/smartCompression.js`: native Brotli (default quality 2, quality 1 under `BOORU_LOW_CPU=1`, configurable via `BOORU_BROTLI_QUALITY` / `BOORU_COMPRESSION`) with fast gzip fallback (level 1), skipping binary/media/archive streaming routes
 - `src/routes/bootstrap.routes.js`: `GET /api/bootstrap` consolidates startup metadata and user collections into one request
 - `src/routes/sites.routes.js`: `/api/sites` (weak ETag/304), `/api/pawchive-services`, `/api/kemono-services`, `/api/version`, `/api/sites/auth-test`, `/api/proxy/test`, `/api/resolve-author-creators`
 - `src/routes/aliases.routes.js`: `/api/aliases/*` (weak ETag/304 on `/api/aliases/map`)
@@ -221,7 +223,7 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
   - **Subject / Gender**: Solo girl vs solo boy posts without named characters are not merged into single-character albums unless tagged `genderbend` or `comic`.
   - **Original Art**: For solo original characters with no character tags, disjoint solid hair colors (e.g. blonde vs black) prevent unrelated character illustrations from merging into false albums.
 - When compatibility fails, `/api/posts/album` returns `success: false, albumCount: 0` to preserve the post as a single item, and `groupPostsIntoAlbums` retains distinct card entries.
-- Albums and batch selections can be bundled into a single ZIP archive for downloading via `POST /api/archive/bundle` (bounded to 120 items, parallel fetch pool of 4 workers, 500MB total buffer cap, SSRF-validated via `isSafeExternalUrlResolved()`, packed with `AdmZip`).
+- Albums and batch selections can be bundled into a single ZIP archive for downloading via `POST /api/archive/bundle` (bounded to 120 items, parallel fetch pool of 4 workers, 500MB total buffer cap, SSRF-validated via `isSafeExternalUrlResolved()`, packed with `AdmZip` using `STORED` method 0 for already-compressed media files to avoid synchronous main-thread DEFLATE CPU spikes).
 
 ### Settings And Cache Keys
 
@@ -254,7 +256,7 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
 - Disk media cache (`THUMBS_DIR`, `VIDEOS_DIR`, `ARCHIVES_DIR`) is governed by `getServerCachePolicy()` in `cacheService.js`: `BOORU_MAX_CACHE_MB` env var overrides persisted state, otherwise `getStoredServerCacheLimitMb()` reads the global scope (with fallback to the owner's stored value for legacy saves). `maxServerCacheMb` accepts `-1` (disabled: proxy/video handlers skip disk storage), `0` (unlimited), or `1..102400` MB; only the owner (`isOwnerRequest(req)`) can change it via `POST /api/settings`, which syncs global/owner scopes via `syncServerCacheLimitMb()` and awaits immediate cleanup.
 - Cleanup (`cleanDiskCacheIfNeeded()`) runs on startup (`cleanAllTemp: true`), after owner limit changes (`force: true`), debounced on media writes (`notifyCacheWrite()`), and every 5 minutes. Stale `.tmp`/`.downloading` files (>30 min) are pruned, cache hits update mtime through `touchCacheFile()` (images, video thumbs, transcoded MP4s, archive manifests/entries), and evicting an extracted archive entry also removes its sibling `<key>.manifest.json`.
 - FFmpeg never receives a remote URL. Remote media is first downloaded through `fetchSafe()` into a bounded local temp file, then processed and cleaned up.
-- FFmpeg concurrency is split per kind by `mediaJobSupervisor.js`: transcodes are CPU-bound (2 parallel, queue 32), thumbnails are I/O-bound (6 parallel, queue 48). A saturated transcode pool must never stall gallery thumbnails; never merge the budgets back into one global counter.
+- FFmpeg concurrency is split per kind by `mediaJobSupervisor.js`: transcodes are CPU-bound (2 parallel, queue 32; 1 under `BOORU_LOW_CPU=1`), thumbnails are I/O-bound (6 parallel, queue 48; 1 under `BOORU_LOW_CPU=1`). A saturated transcode pool must never stall gallery thumbnails; never merge the budgets back into one global counter. Every FFmpeg process runs with explicit `-threads` (`2` transcode / `1` thumbnail by default, `1` under `BOORU_LOW_CPU=1`) and `-filter_threads 1` so containerized hosts cannot spawn host-core thread storms, and transcodes abort cleanly on client disconnect when no other waiters remain.
 - Each thumbnail request carries a shorter remote-input budget (45s vs 120s for transcode): a slow upstream must fail fast to the SVG placeholder instead of pinning a slot. Per-hash dedup maps cover the remaining duplicate-request case.
 - Boards that serve large video clips (Pawchive) must emit ONE thumbnail URL (`quality=medium`) for `thumb180`/`thumb360`/`thumb720`; three quality variants mean three full-file downloads per video card.
 - Thumbnail and transcode outputs are written to unique temp files, validated, then atomically renamed.
@@ -316,7 +318,7 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
 - Multi-photo and video posts are grouped into albums via `groupPostsIntoAlbums(rawPosts, { enabled: true })` before notification checks. When an author posts a multi-image album or series, exactly one notification is created for the entire post with `{ keepAlbumItems: true }` embedded in `post`. All child IDs from `albumItems` and `seriesKey` are recorded in `knownPostIds` and deduplicated in `storageService.js` (`addNotification`) to prevent separate child notifications.
 - Notifications are stored in `notifications.json` (per user or root data dir) capped at 100 items. Each notification embeds a sanitized post (`sanitizeStoredPost(post, { keepAlbumItems: true })`), allowing instant viewer or vertical feed launch without requiring a secondary network roundtrip.
 - Outbound requests are sequentially paced (350ms delay between authors and sources) to respect upstream rate limits.
-- Background scheduler (`initNotificationScheduler`) executes checks based on `notificationsInterval` (default 15 minutes) and can be triggered on-demand via `POST /api/notifications/check` (rate-limited via `createRateLimiter`).
+- Background scheduler (`initNotificationScheduler`) respects per-user `notificationsInterval` (default 15 minutes; floored to 60 minutes with a 3-minute startup delay under `BOORU_LOW_CPU=1`), scans page 1 only (`deepFetchPages: 1`), and can be triggered on-demand via `POST /api/notifications/check` (rate-limited via `createRateLimiter`).
 - Frontend notifications module `public/js/modules/notificationsUI.js` mounts the bell in `.header-right`, renders Civitai-style unread counter badge, popover dropdown with tabs ("Все" / "Непрочитанные"), multi-media album badges with count, click-to-open viewer routing via `openPostOverlay(-1, { directPost: post, initialAlbumIndex: 0 })` ensuring albums open from slide 0, live in-app toasts for new arrivals, and periodic 60s/visibility polling.
 
 ## 7. Frontend Architecture
@@ -350,7 +352,7 @@ Adding a site requires: parser module, `SITES` entry, `fetchSingleSiteBatch` cas
 - After changing CSS or `app.js`, bump the `?v=X.Y` value on every versioned asset in `index.html` (CSS, manifest, icons, `dist/app.js`) and sync `CACHE_NAME` in `public/sw.js`. Server serves those as `immutable`; a forgotten bump strands old assets in the browser cache.
 - `mp4box.all.min.js` loads lazily only when client-side demuxing is used.
 
-Visual changes follow `DESIGN.md`: single **P2 Gruvbox Olive Cozy Pixel Lounge** theme (`#1d1b18` / `#282420` / `#a9b665` matte olive / `#e09658` ochre / `#d9726c` berry, crisp 2px borders, hard offset matte shadows, zero neon/glow), Plus Jakarta Sans / JetBrains Mono, unified geometric pixel-tactile SVG icons (`2.2px` square stroke), clickable header source popover (`#headerSourcesDropdown`), CSS `[data-tip]` tooltips on desktop icon buttons, collapsible secondary sidebar filters (`#sidebarMoreFilters`), and 4-tab settings (`Фильтры`, `Сеть`, `Ключи`, `Кэш`) with `<details class="cozy-disclosure">`. Gallery `.gallery-grid` uses `contain: layout style` (not `paint`) plus outer padding so top-row card hover lifts/shadows never clip. Asset version is `?v=14.3` (`CACHE_NAME = 'booru-explorer-v14.3'`).
+Visual changes follow `DESIGN.md`: single **P2 Gruvbox Olive Cozy Pixel Lounge** theme (`#1d1b18` / `#282420` / `#a9b665` matte olive / `#e09658` ochre / `#d9726c` berry, crisp 2px borders, hard offset matte shadows, zero neon/glow), Plus Jakarta Sans / JetBrains Mono, unified geometric pixel-tactile SVG icons (`2.2px` square stroke), clickable header source popover (`#headerSourcesDropdown`), CSS `[data-tip]` tooltips on desktop icon buttons, collapsible secondary sidebar filters (`#sidebarMoreFilters`), and 4-tab settings (`Фильтры`, `Сеть`, `Ключи`, `Кэш`) with `<details class="cozy-disclosure">`. Gallery `.gallery-grid` uses `contain: layout style` (not `paint`) plus outer padding so top-row card hover lifts/shadows never clip. Asset version is `?v=14.4` (`CACHE_NAME = 'booru-explorer-v14.4'`).
 
 ## 8. Verification Policy
 

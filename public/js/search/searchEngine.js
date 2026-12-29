@@ -214,7 +214,8 @@ export async function performSearch(reset = false, options = {}) {
     renderSidebarPageTags({ onTagSelect: (t) => autocompleteInstance.selectTag(t) });
 
     // Speculatively prefetch next page into server cache during idle for seamless infinite scroll
-    if (state.hasMore && state.currentCategory !== 'random' && state.currentCategory !== 'favorites' && state.currentCategory !== 'following') {
+    // Skipped on low-CPU hosts (BOORU_LOW_CPU=1 / BOORU_DISABLE_PREFETCH=1) to halve search CPU.
+    if (!state.serverProfile?.disablePrefetch && state.hasMore && state.currentCategory !== 'random' && state.currentCategory !== 'favorites' && state.currentCategory !== 'following') {
       if (state.currentSite !== 'rule34' || state.settings?.rule34ApiKey) {
         scheduleNextPagePrefetch();
       }

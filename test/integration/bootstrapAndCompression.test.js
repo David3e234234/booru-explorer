@@ -51,6 +51,33 @@ describe('Bootstrap, Compression & ETag Integration Tests', () => {
     assert.ok(data.settings && typeof data.settings === 'object');
     assert.equal(data.settings.danbooruApiKey, undefined);
     assert.equal(data.settings.telegramBotToken, undefined);
+    assert.ok(data.serverProfile && typeof data.serverProfile === 'object');
+    assert.equal(typeof data.serverProfile.lowCpu, 'boolean');
+    assert.equal(typeof data.serverProfile.disablePrefetch, 'boolean');
+  });
+
+  test('GET /api/bootstrap reflects BOORU_LOW_CPU and /api/transcode-video respects BOORU_DISABLE_TRANSCODE', async () => {
+    const prevLow = process.env.BOORU_LOW_CPU;
+    const prevDisable = process.env.BOORU_DISABLE_TRANSCODE;
+    try {
+      process.env.BOORU_LOW_CPU = '1';
+      process.env.BOORU_DISABLE_TRANSCODE = '1';
+
+      const bootRes = await fetch(`${baseUrl}/api/bootstrap`);
+      assert.equal(bootRes.status, 200);
+      const boot = await bootRes.json();
+      assert.equal(boot.serverProfile.lowCpu, true);
+      assert.equal(boot.serverProfile.disablePrefetch, true);
+      assert.equal(boot.serverProfile.disableTranscode, true);
+
+      const trRes = await fetch(`${baseUrl}/api/transcode-video?url=${encodeURIComponent('https://cdn.example.com/clip.mp4')}`);
+      assert.equal(trRes.status, 503);
+    } finally {
+      if (prevLow === undefined) delete process.env.BOORU_LOW_CPU;
+      else process.env.BOORU_LOW_CPU = prevLow;
+      if (prevDisable === undefined) delete process.env.BOORU_DISABLE_TRANSCODE;
+      else process.env.BOORU_DISABLE_TRANSCODE = prevDisable;
+    }
   });
 
   test('GET /api/bootstrap returns authenticated user state without passwordHash/salt', async () => {

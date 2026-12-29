@@ -125,6 +125,14 @@ export async function hydrateFromBootstrap(data, generation = accountGeneration)
     setAuthorAliases(data.aliasesMap);
   }
 
+  if (data.serverProfile && typeof data.serverProfile === 'object') {
+    state.serverProfile = {
+      lowCpu: Boolean(data.serverProfile.lowCpu),
+      disablePrefetch: Boolean(data.serverProfile.disablePrefetch),
+      disableTranscode: Boolean(data.serverProfile.disableTranscode)
+    };
+  }
+
   if (data.user && data.user.id) {
     state.currentUser = data.user;
     if (state.authToken) saveLocalAuth(state.authToken, data.user);

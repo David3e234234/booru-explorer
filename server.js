@@ -32,6 +32,7 @@ import { flushPendingWrites, flushPendingWritesSync, compactStoredCollections } 
 import { migrateLegacyJson } from './src/services/sqliteStore.js';
 import { cleanupStaleUserArtifacts } from './src/services/userService.js';
 import { cleanDiskCacheIfNeeded } from './src/services/cacheService.js';
+import { getRuntimeCpuProfile } from './src/config/runtimeProfile.js';
 import { setRuntimePort } from './src/utils/runtimeState.js';
 
 // Import any remaining legacy JSON user data into SQLite (no-op when already
@@ -245,6 +246,10 @@ function startServer(port) {
     console.log(`\n======================================================`);
     console.log(`🚀 Booru Explorer запущен на ${url}`);
     console.log(`✨ Легковесный медиа-клиент с поддержкой видео, тегов и фильтра ИИ`);
+    const cpuProfile = getRuntimeCpuProfile();
+    if (cpuProfile.lowCpu) {
+      console.log(`⚡ Включён режим низкого CPU (BOORU_LOW_CPU=1): FFmpeg ${cpuProfile.ffmpegThreads.transcode} поток, транскод=${cpuProfile.disableTranscode ? 'выкл' : cpuProfile.mediaConcurrency.transcode}, превью=${cpuProfile.mediaConcurrency.thumbnail}, сканер>=${cpuProfile.notificationsMinIntervalMin} мин`);
+    }
     console.log(`======================================================\n`);
 
     if (!process.argv.includes('--no-open')) {

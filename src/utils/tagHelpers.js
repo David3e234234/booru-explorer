@@ -126,6 +126,26 @@ export function isArchivePost(post) {
   return false;
 }
 
+/**
+ * Compiles a list of normalized tag patterns into a single boundary-aware RegExp
+ * matching exact, prefix (`p_`), suffix (`_p`), or infix (`_p_`) forms against
+ * `\0`-delimited underscored tags. Mathematically equivalent to `matchesTagBoundary`.
+ */
+function compileBoundaryRegex(normalizedPatterns) {
+  if (!Array.isArray(normalizedPatterns) || normalizedPatterns.length === 0) return null;
+  const unique = new Set();
+  for (const raw of normalizedPatterns) {
+    if (typeof raw !== 'string' || !raw) continue;
+    const underscored = raw.includes(' ') ? raw.replace(/\s+/g, '_') : raw;
+    if (underscored && !underscored.includes('\0')) {
+      unique.add(underscored);
+    }
+  }
+  if (unique.size === 0) return null;
+  const escaped = Array.from(unique, p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(?:^|[\\0_])(?:${escaped.join('|')})(?=$|[\\0_])`);
+}
+
 export function getCriteriaSets(
   criteria,
   activeCurvyTags,
@@ -168,15 +188,22 @@ export function getCriteriaSets(
   const rawPregnant = activePregnantTags ?? c.activePregnantTags ?? c.pregnant ?? c.pregnantTags ?? PREGNANT_TAGS;
   const rawLgbt = activeLgbtTags ?? c.activeLgbtTags ?? c.lgbt ?? c.lgbtTags ?? LGBT_TAGS;
 
+  const furry = normalizeTagList((Array.isArray(rawFurry) && rawFurry.length > 0) || (typeof rawFurry === 'string' && rawFurry.trim()) ? rawFurry : FURRY_TAGS);
+  const pregnant = normalizeTagList((Array.isArray(rawPregnant) && rawPregnant.length > 0) || (typeof rawPregnant === 'string' && rawPregnant.trim()) ? rawPregnant : PREGNANT_TAGS);
+  const lgbt = normalizeTagList((Array.isArray(rawLgbt) && rawLgbt.length > 0) || (typeof rawLgbt === 'string' && rawLgbt.trim()) ? rawLgbt : LGBT_TAGS);
+
   const sets = {
     blacklist: blacklistSet,
     curvyInclude: toNormalizedTagSet(rawCurvyInclude, CURVY_INCLUDE_TAGS),
     curvyExclude: toNormalizedTagSet(rawCurvyExclude, CURVY_EXCLUDE_TAGS),
     petiteInclude: toNormalizedTagSet(rawPetiteInclude, PETITE_INCLUDE_TAGS),
     petiteExclude: toNormalizedTagSet(rawPetiteExclude, PETITE_EXCLUDE_TAGS),
-    furry: normalizeTagList((Array.isArray(rawFurry) && rawFurry.length > 0) || (typeof rawFurry === 'string' && rawFurry.trim()) ? rawFurry : FURRY_TAGS),
-    pregnant: normalizeTagList((Array.isArray(rawPregnant) && rawPregnant.length > 0) || (typeof rawPregnant === 'string' && rawPregnant.trim()) ? rawPregnant : PREGNANT_TAGS),
-    lgbt: normalizeTagList((Array.isArray(rawLgbt) && rawLgbt.length > 0) || (typeof rawLgbt === 'string' && rawLgbt.trim()) ? rawLgbt : LGBT_TAGS)
+    furry,
+    pregnant,
+    lgbt,
+    furryRegex: compileBoundaryRegex(furry),
+    pregnantRegex: compileBoundaryRegex(pregnant),
+    lgbtRegex: compileBoundaryRegex(lgbt)
   };
 
   if (isObj) {
@@ -340,12 +367,16 @@ export function isPostMatchingFilters(post, criteria = {}) {
     }
   }
 
-  // 6-8. Content filters (furry / pregnancy / LGBT)
-  if (hideFurry || hidePregnant || hideLgbt) {
-    const tagList = Array.from(postTagSet);
-    if (hideFurry && sets.furry.some(fTag => tagList.some(t => matchesTagBoundary(t, fTag)))) return false;
-    if (hidePregnant && sets.pregnant.some(pTag => tagList.some(t => matchesTagBoundary(t, pTag)))) return false;
-    if (hideLgbt && sets.lgbt.some(lTag => tagList.some(t => matchesTagBoundary(t, lTag)))) return false;
+  // 6-8. Content filters (furry / pregnancy / LGBT) via precompiled boundary regex
+  if ((hideFurry || hidePregnant || hideLgbt) && postTagSet.size > 0) {
+    let joinedUnderscored = '';
+    for (const t of postTagSet) {
+      const normalized = t.includes(' ') ? t.replace(/\s+/g, '_') : t;
+      joinedUnderscored = joinedUnderscored ? `${joinedUnderscored}\0${normalized}` : normalized;
+    }
+    if (hideFurry && sets.furryRegex && sets.furryRegex.test(joinedUnderscored)) return false;
+    if (hidePregnant && sets.pregnantRegex && sets.pregnantRegex.test(joinedUnderscored)) return false;
+    if (hideLgbt && sets.lgbtRegex && sets.lgbtRegex.test(joinedUnderscored)) return false;
   }
 
   // 8. Blacklist (Set - O(1) per tag)

@@ -9,33 +9,33 @@ const DIST_DIR = path.resolve('public/dist');
 export async function buildClient({ minify = true, logLevel = 'silent' } = {}) {
   fs.rmSync(DIST_DIR, { recursive: true, force: true });
 
-  await Promise.all([
-    build({
-      entryPoints: ['public/js/app.js'],
-      bundle: true,
-      format: 'esm',
-      platform: 'browser',
-      target: 'es2022',
-      splitting: true,
-      minify,
-      sourcemap: false,
-      outdir: 'public/dist',
-      chunkNames: 'chunks/[name]-[hash]',
-      logLevel
-    }),
-    build({
-      entryPoints: {
-        app: 'public/css/app.entry.css',
-        overlays: 'public/css/overlays.entry.css'
-      },
-      bundle: true,
-      minify,
-      sourcemap: false,
-      outdir: 'public/dist',
-      external: ['/icons/*', '../icons/*'],
-      logLevel
-    })
-  ]);
+  // Run JS and CSS bundles sequentially to halve peak container CPU during startup/postinstall
+  await build({
+    entryPoints: ['public/js/app.js'],
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    splitting: true,
+    minify,
+    sourcemap: false,
+    outdir: 'public/dist',
+    chunkNames: 'chunks/[name]-[hash]',
+    logLevel
+  });
+
+  await build({
+    entryPoints: {
+      app: 'public/css/app.entry.css',
+      overlays: 'public/css/overlays.entry.css'
+    },
+    bundle: true,
+    minify,
+    sourcemap: false,
+    outdir: 'public/dist',
+    external: ['/icons/*', '../icons/*'],
+    logLevel
+  });
 }
 
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());

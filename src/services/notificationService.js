@@ -12,6 +12,7 @@ import { sanitizeStoredPost } from './storedPostSchema.js';
 import { groupPostsIntoAlbums } from '../utils/albumHelper.js';
 import { logInfo, logError, logWarn } from '../utils/logger.js';
 import { DEFAULT_AI_TAGS } from '../config/constants.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -64,6 +65,8 @@ export async function checkAuthorNewPosts(author, userId = null, { settings: cus
     : [author.site || 'danbooru'];
 
   const feedState = getAuthorFeedState(userId);
+  const scanSettings = { ...settings, deepFetchPages: 1 };
+  let feedStateDirty = false;
   let allNewPosts = [];
   let isAnyInitialSeed = false;
 
@@ -86,7 +89,7 @@ export async function checkAuthorNewPosts(author, userId = null, { settings: cus
           hideLgbt: false
         }, 
         aiTags, 
-        settings
+        scanSettings
       );
     } catch (err) {
       logWarn('NotificationService', `Не удалось получить посты автора "${author.name}" с ${site}: ${err.message}`);
@@ -130,7 +133,7 @@ export async function checkAuthorNewPosts(author, userId = null, { settings: cus
         knownPostIds: extractAllIds(posts),
         latestPostId: posts[0] ? String(posts[0].id) : null
       };
-      saveAuthorFeedState(feedState, userId);
+      feedStateDirty = true;
       isAnyInitialSeed = true;
       continue;
     }
@@ -183,15 +186,19 @@ export async function checkAuthorNewPosts(author, userId = null, { settings: cus
       authorState.lastCheckedAt = new Date().toISOString();
       if (posts[0]) authorState.latestPostId = String(posts[0].id);
       feedState[authorKey] = authorState;
-      saveAuthorFeedState(feedState, userId);
+      feedStateDirty = true;
 
       allNewPosts.push(...newPostsForSite);
       logInfo('NotificationService', `Обнаружено ${newPostsForSite.length} новых публикаций автора "${author.name}" (${site})`);
     } else {
       authorState.lastCheckedAt = new Date().toISOString();
       feedState[authorKey] = authorState;
-      saveAuthorFeedState(feedState, userId);
+      feedStateDirty = true;
     }
+  }
+
+  if (feedStateDirty) {
+    saveAuthorFeedState(feedState, userId);
   }
 
   return { newPosts: allNewPosts, isInitialSeed: isAnyInitialSeed };
@@ -211,6 +218,7 @@ export async function scanFollowedAuthors(userId = null, { authors: providedAuth
     return { success: true, newCount: 0, checkedAuthors: 0 };
   }
 
+  const authorDelayMs = getRuntimeCpuProfile().notificationsAuthorDelayMs;
   let totalNew = 0;
   for (let i = 0; i < authors.length; i++) {
     const author = authors[i];
@@ -218,7 +226,7 @@ export async function scanFollowedAuthors(userId = null, { authors: providedAuth
 
     // Small delay between upstream author requests to prevent rate limiting
     if (i > 0) {
-      await sleep(350);
+      await sleep(authorDelayMs);
     }
 
     try {
@@ -243,22 +251,37 @@ export async function scanFollowedAuthors(userId = null, { authors: providedAuth
 let schedulerIntervalId = null;
 let initialTimeoutId = null;
 let isScanRunning = false;
+const lastScopeScanAt = new Map();
+
+export function getEffectiveNotificationIntervalMs(settings, profile = getRuntimeCpuProfile()) {
+  const rawMin = Number(settings?.notificationsInterval);
+  const configuredMin = Number.isFinite(rawMin) && rawMin >= 5 ? rawMin : 15;
+  const effectiveMin = Math.max(configuredMin, profile.notificationsMinIntervalMin);
+  return Math.min(effectiveMin, 1440) * 60 * 1000;
+}
 
 export function initNotificationScheduler() {
   if (schedulerIntervalId) return;
 
-  logInfo('NotificationService', 'Фоновый сканер обновлений авторов инициализирован');
+  const profile = getRuntimeCpuProfile();
+  if (profile.disableBackgroundScan) {
+    logInfo('NotificationService', 'Фоновый сканер обновлений авторов отключён (BOORU_DISABLE_BACKGROUND_SCAN=1); ручная проверка доступна');
+    return;
+  }
 
-  // Initial scan 20 seconds after server startup
+  logInfo('NotificationService', `Фоновый сканер обновлений авторов инициализирован (мин. интервал: ${profile.notificationsMinIntervalMin} мин)`);
+
   initialTimeoutId = setTimeout(() => {
     void runSchedulerCheck();
-  }, 20 * 1000);
+  }, profile.notificationsStartupDelayMs);
+  if (typeof initialTimeoutId.unref === 'function') initialTimeoutId.unref();
 
-  // Background interval: default 15 minutes (or 30 mins)
-  const defaultIntervalMs = 15 * 60 * 1000;
+  // Check every 5 minutes which user scopes are due according to their configured interval
+  const tickMs = 5 * 60 * 1000;
   schedulerIntervalId = setInterval(() => {
     void runSchedulerCheck();
-  }, defaultIntervalMs);
+  }, tickMs);
+  if (typeof schedulerIntervalId.unref === 'function') schedulerIntervalId.unref();
 }
 
 export function stopNotificationScheduler() {
@@ -270,15 +293,34 @@ export function stopNotificationScheduler() {
     clearTimeout(initialTimeoutId);
     initialTimeoutId = null;
   }
+  lastScopeScanAt.clear();
+}
+
+async function scanScopeIfDue(userId, profile) {
+  const scopeKey = userId || 'global';
+  const settings = getSettings(userId);
+  if (settings.notificationsEnabled === false) return;
+
+  const now = Date.now();
+  const intervalMs = getEffectiveNotificationIntervalMs(settings, profile);
+  const lastAt = lastScopeScanAt.get(scopeKey) || 0;
+  if (lastAt > 0 && (now - lastAt) < intervalMs) {
+    return;
+  }
+
+  lastScopeScanAt.set(scopeKey, now);
+  await scanFollowedAuthors(userId, { settings });
 }
 
 async function runSchedulerCheck() {
   if (isScanRunning) return;
+  const profile = getRuntimeCpuProfile();
+  if (profile.disableBackgroundScan) return;
   isScanRunning = true;
 
   try {
     // 1. Scan default/anonymous storage (single-user or local mode)
-    await scanFollowedAuthors(null);
+    await scanScopeIfDue(null, profile);
 
     // 2. Scan all registered users
     try {
@@ -286,7 +328,7 @@ async function runSchedulerCheck() {
       if (Array.isArray(users)) {
         for (const u of users) {
           if (u && u.id) {
-            await scanFollowedAuthors(u.id);
+            await scanScopeIfDue(u.id, profile);
           }
         }
       }

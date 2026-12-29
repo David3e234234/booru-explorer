@@ -821,6 +821,25 @@ export async function classifyPostTags(rawTags = [], sourceUrl = '', initialAuth
     return false;
   };
 
+  // Hoist per-post invariants outside the per-tag loop to avoid O(T^2) token allocation.
+  const initialTokens = initialAuthor ? authorMatchTokens(initialAuthor) : null;
+  let postTagTokenOwners = null;
+  const hasOtherTagWithToken = (token, selfLower) => {
+    if (!postTagTokenOwners) {
+      postTagTokenOwners = new Map();
+      for (const rawT of tags) {
+        const tLow = String(rawT).toLowerCase();
+        for (const tok of tagMatchTokens(rawT)) {
+          const prev = postTagTokenOwners.get(tok);
+          if (prev === undefined) postTagTokenOwners.set(tok, tLow);
+          else if (prev !== tLow) postTagTokenOwners.set(tok, '');
+        }
+      }
+    }
+    const owner = postTagTokenOwners.get(token);
+    return owner !== undefined && (owner === '' || owner !== selfLower);
+  };
+
   for (const tag of tags) {
     if (!tag) continue;
     const originalTag = String(tag).trim();
@@ -979,17 +998,15 @@ export async function classifyPostTags(rawTags = [], sourceUrl = '', initialAuth
       const isKnownFranchise = KNOWN_EXTRA_TAGS[suffix] === 3 || 
                                copyright.some(c => c.toLowerCase() === suffix) || 
                                (tagMap && (tagMap.get(suffix) === 3 || tagMap.get(suffix) === 6));
-      const matchesPostTag = tags.some(t => {
-        if (String(t).toLowerCase() === lower) return false;
-        return tagMatchTokens(t).has(suffix);
-      });
+      const matchesPostTag = hasOtherTagWithToken(suffix, lower);
 
       // Distinguish social handle / artist alias in parentheses: e.g. name_(handle) or name_(twitter)
-      const initialTokens = authorMatchTokens(initialAuthor);
-      const matchesInitialAuthor = initialTokens.has(prefix) ||
+      const matchesInitialAuthor = Boolean(initialTokens && (
+        initialTokens.has(prefix) ||
         initialTokens.has(suffix) ||
         initialTokens.has(lower) ||
-        initialTokens.has(normalizeTagKey(originalTag));
+        initialTokens.has(normalizeTagKey(originalTag))
+      ));
       const isSocialHandle = /^(?:twitter|pixiv|fanbox|patreon|fantia|coconala|skeb|deviantart|artstation)$/i.test(suffix) ||
                              (/\d/.test(suffix) && /^[a-z0-9_]{3,20}$/i.test(suffix) && !isKnownFranchise && !matchesPostTag);
       // The tag must match the handle the source URL actually resolved to, as a

@@ -1,26 +1,34 @@
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
+
 // Thumbnails and transcodes share nothing but FFmpeg: a frame extraction is
 // I/O-bound (one bounded download, cheap filter), a transcode burns CPU for
 // minutes. One global budget let a pair of long transcodes stall every card
 // thumbnail behind them, so each kind gets its own concurrency and queue.
-const MEDIA_JOB_BUDGETS = {
-  transcode: { maxConcurrent: 2, maxQueued: 32 },
-  thumbnail: { maxConcurrent: 6, maxQueued: 48 },
-};
+function getBudget(kind) {
+  const { mediaConcurrency } = getRuntimeCpuProfile();
+  if (kind === 'thumbnail') {
+    return { maxConcurrent: mediaConcurrency.thumbnail, maxQueued: 48 };
+  }
+  return { maxConcurrent: mediaConcurrency.transcode, maxQueued: 32 };
+}
 
 const budgets = new Map();
 
 function release(kind) {
   const state = budgets.get(kind);
   if (!state) return;
-  state.active -= 1;
-  const next = state.queue.shift();
-  if (!next) return;
-  state.active += 1;
-  next.start();
+  state.active = Math.max(0, state.active - 1);
+  const budget = getBudget(kind);
+  while (state.active < budget.maxConcurrent && state.queue.length > 0) {
+    const next = state.queue.shift();
+    if (!next) break;
+    state.active += 1;
+    next.start();
+  }
 }
 
 export function acquireMediaJobSlot(kind = 'transcode') {
-  const budget = MEDIA_JOB_BUDGETS[kind] || MEDIA_JOB_BUDGETS.transcode;
+  const budget = getBudget(kind);
   if (!budgets.has(kind)) budgets.set(kind, { active: 0, queue: [] });
   const state = budgets.get(kind);
   if (state.active >= budget.maxConcurrent) {
@@ -32,7 +40,6 @@ export function acquireMediaJobSlot(kind = 'transcode') {
     return new Promise((resolve) => {
       state.queue.push({
         start() {
-          state.active += 1;
           resolve(() => release(kind));
         }
       });
@@ -43,9 +50,13 @@ export function acquireMediaJobSlot(kind = 'transcode') {
 }
 
 export function runMediaJob(task, kind = 'transcode') {
-  return acquireMediaJobSlot(kind).then((release) => {
+  return acquireMediaJobSlot(kind).then((releaseSlot) => {
     return Promise.resolve()
       .then(task)
-      .finally(release);
+      .finally(releaseSlot);
   });
+}
+
+export function resetMediaJobBudgetsForTests() {
+  budgets.clear();
 }

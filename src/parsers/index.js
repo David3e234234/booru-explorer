@@ -18,6 +18,7 @@ import {
   SITES
 } from '../config/constants.js';
 import { logInfo, logError } from '../utils/logger.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 import { learnAliasesFromPostMatches, getQuerySubstitutions, reportAliasOutcome } from '../services/aliasService.js';
 
 export {
@@ -303,9 +304,11 @@ async function runSingleSiteSearch(site, params, aiTagsList, settings) {
   // Remote pages per single-site search. Cap Rule34 to 2 iterations (84 posts)
   // to avoid blasting Cloudflare rate limits on a single search query.
   const isRule34 = site === 'rule34';
-  const maxIterations = isRule34
+  const cpuMaxPages = getRuntimeCpuProfile().maxDeepFetchPages;
+  const requestedIterations = isRule34
     ? Math.min(deepFetchPagesSetting === DEFAULT_DEEP_FETCH_DEPTH ? 2 : deepFetchPagesSetting, 2)
     : (deepFetchPagesSetting === DEFAULT_DEEP_FETCH_DEPTH ? 6 : deepFetchPagesSetting);
+  const maxIterations = Math.max(1, Math.min(requestedIterations, cpuMaxPages));
   // Respect the requested limit and make up depth with pipelined pages
   const batchLimit = Math.min(200, Math.max(targetLimit, 25));
 

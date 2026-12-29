@@ -2,6 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import { Readable } from 'stream';
 import { BROWSER_USER_AGENT, BOORU_USER_AGENT } from '../config/constants.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 import { getSettings } from './storageService.js';
 import { resolveSiteReferer, fetchSafe, isSafeExternalUrlResolved, discardResponse } from '../utils/network.js';
 import { logError, logInfo } from '../utils/logger.js';
@@ -59,10 +60,18 @@ function build404FallbackCandidates(targetUrl) {
     if (c && c !== targetUrl && !candidates.includes(c)) candidates.push(c);
   };
   const expandHosts = (hosts, basePaths, targetExts) => {
-    for (const host of hosts) {
+    const cleanTargetPath = targetUrl.split('?')[0].split('#')[0].toLowerCase();
+    const currentExtMatch = cleanTargetPath.match(/\.[a-z0-9]+$/);
+    const currentExt = currentExtMatch ? currentExtMatch[0] : '';
+    const orderedExts = currentExt && targetExts.includes(currentExt)
+      ? [currentExt, ...targetExts.filter(e => e !== currentExt)]
+      : targetExts;
+
+    // Try the most likely match (same extension across alt CDN hosts and paths) first
+    for (const ext of orderedExts) {
       for (const bPath of basePaths) {
         const pathWithoutExt = bPath.replace(/\.[a-zA-Z0-9]+$/, '');
-        for (const ext of targetExts) {
+        for (const host of hosts) {
           pushCandidate(`${host}${pathWithoutExt}${ext}`);
         }
       }
@@ -247,7 +256,8 @@ async function fetchWith404Fallback(url, headers, signal, settings, options = {}
 
   if (response && !shouldFallback(response)) return { response, effectiveUrl: url };
 
-  for (const altUrl of build404FallbackCandidates(url)) {
+  const maxFallbacks = getRuntimeCpuProfile().maxProxy404Fallbacks;
+  for (const altUrl of build404FallbackCandidates(url).slice(0, maxFallbacks)) {
     if (signal?.aborted) break;
     let altResp = null;
     try {

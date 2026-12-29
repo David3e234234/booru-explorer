@@ -36,14 +36,15 @@ const BOOLEAN_FIELDS = [
   'enableSimilarPosts', 'videoMutedDefault', 'proxyThumbnails', 'proxyFullImages',
   'proxyVideos', 'proxyDownloads', 'proxyVideoDefault', 'enableJsDemuxing', 'enablePaheal',
   'groupAlbums', 'prioritizeUserTags', 'telegramBackupEnabled', 'enableRecommendations',
-  'enableAliasDiscovery'
+  'enableAliasDiscovery', 'notificationsEnabled'
 ];
 
 const INTEGER_RANGES = {
   deepFetchPages: [1, 6],
   maxServerCacheMb: [-1, 102400],
   archiveDownloadThreads: [1, 8],
-  itemsPerPage: [10, 200]
+  itemsPerPage: [10, 200],
+  notificationsInterval: [15, 1440]
 };
 
 const TAG_LIST_FIELDS = ['blacklist', 'curvyTags', 'petiteTags', 'furryTags', 'pregnantTags', 'lgbtTags', 'aiTags', 'excludedInterestTags', 'ignoredAliases'];

@@ -7,11 +7,28 @@ import { logError } from '../utils/logger.js';
 import { getAllAliasesForName, resolveTagForSite, parseCustomAliases } from '../services/aliasService.js';
 import { resolveSiteSession, invalidateSiteSession } from '../services/siteSessionService.js';
 import { CACHE_DIR } from '../config/constants.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 
 let creatorsCache = null;
 let creatorsCacheTime = 0;
-const CREATORS_CACHE_TTL = 3600 * 1000; // 1 hour
+let creatorsInflight = null;
 const DISK_CREATORS_PATH = path.join(CACHE_DIR, 'kemono_creators.json');
+
+function indexCreatorsDirectory(data) {
+  const creatorMap = new Map();
+  for (const c of data) {
+    if (!c) continue;
+    const rawName = typeof c.name === 'string' ? c.name : '';
+    const lower = rawName.toLowerCase();
+    c._nameLower = lower;
+    c._nameClean = lower.replace(/[\s_.-]+/g, '');
+    c._serviceLower = typeof c.service === 'string' ? c.service.toLowerCase() : '';
+    if (c.service && c.id) {
+      creatorMap.set(`${c.service}:${c.id}`, c);
+    }
+  }
+  return { list: data, map: creatorMap };
+}
 
 const KEMONO_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'bmp']);
 const KEMONO_VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi', 'wmv', 'flv', 'ts']);
@@ -114,69 +131,72 @@ function buildArchiveFields(archiveAttachments) {
 
 export async function getCreatorsDirectory(settings = {}) {
   const now = Date.now();
-  if (creatorsCache && (now - creatorsCacheTime) < CREATORS_CACHE_TTL) {
+  const cacheTtlMs = getRuntimeCpuProfile().creatorsCacheTtlMs;
+  if (creatorsCache && (now - creatorsCacheTime) < cacheTtlMs) {
     return creatorsCache;
   }
 
-  if (!creatorsCache && fs.existsSync(DISK_CREATORS_PATH)) {
-    try {
-      const stat = fs.statSync(DISK_CREATORS_PATH);
-      if (now - stat.mtimeMs < 24 * 3600 * 1000) {
-        const text = fs.readFileSync(DISK_CREATORS_PATH, 'utf8');
-        const data = safeJsonParse(text, null);
-        if (Array.isArray(data) && data.length > 10) {
-          const creatorMap = new Map();
-          for (const c of data) {
-            if (c && c.service && c.id) {
-              creatorMap.set(`${c.service}:${c.id}`, c);
-            }
-          }
-          creatorsCache = { list: data, map: creatorMap };
-          creatorsCacheTime = stat.mtimeMs;
-          return creatorsCache;
-        }
-      }
-    } catch {}
+  if (creatorsInflight) {
+    return creatorsInflight;
   }
 
-  const authHeaders = await getKemonoAuthHeaders(settings);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetchSafe('https://kemono.cr/api/v1/creators', {
-        timeout: 30000,
-        headers: authHeaders,
-        settings,
-        site: 'kemono'
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          const creatorMap = new Map();
-          for (const c of data) {
-            if (c && c.service && c.id) {
-              creatorMap.set(`${c.service}:${c.id}`, c);
-            }
+  const loadTask = (async () => {
+    if (!creatorsCache && fs.existsSync(DISK_CREATORS_PATH)) {
+      try {
+        const stat = fs.statSync(DISK_CREATORS_PATH);
+        if (now - stat.mtimeMs < 24 * 3600 * 1000) {
+          const text = fs.readFileSync(DISK_CREATORS_PATH, 'utf8');
+          const data = safeJsonParse(text, null);
+          if (Array.isArray(data) && data.length > 10) {
+            creatorsCache = indexCreatorsDirectory(data);
+            creatorsCacheTime = stat.mtimeMs;
+            return creatorsCache;
           }
-          creatorsCache = { list: data, map: creatorMap };
-          creatorsCacheTime = Date.now();
-
-          try {
-            const dir = path.dirname(DISK_CREATORS_PATH);
-            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-            fs.promises.writeFile(DISK_CREATORS_PATH, JSON.stringify(data)).catch(() => {});
-          } catch {}
-
-          return creatorsCache;
         }
-      }
-      await discardResponse(res);
-      break;
-    } catch (err) {
-      if (attempt === 0) continue;
-      logError('Kemono', 'Failed to load creators list', err);
+      } catch {}
     }
+
+    const authHeaders = await getKemonoAuthHeaders(settings);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetchSafe('https://kemono.cr/api/v1/creators', {
+          timeout: 30000,
+          headers: authHeaders,
+          settings,
+          site: 'kemono'
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            // Serialize before attaching non-persisted index properties
+            try {
+              const dir = path.dirname(DISK_CREATORS_PATH);
+              if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+              const rawJson = JSON.stringify(data);
+              fs.promises.writeFile(DISK_CREATORS_PATH, rawJson).catch(() => {});
+            } catch {}
+
+            creatorsCache = indexCreatorsDirectory(data);
+            creatorsCacheTime = Date.now();
+            return creatorsCache;
+          }
+        }
+        await discardResponse(res);
+        break;
+      } catch (err) {
+        if (attempt === 0) continue;
+        logError('Kemono', 'Failed to load creators list', err);
+      }
+    }
+    return creatorsCache || { list: [], map: new Map() };
+  })();
+
+  creatorsInflight = loadTask;
+  try {
+    return await loadTask;
+  } finally {
+    if (creatorsInflight === loadTask) creatorsInflight = null;
   }
-  return creatorsCache || { list: [], map: new Map() };
 }
 
 export async function getKemonoServices() {
@@ -259,17 +279,17 @@ export async function resolveKemonoCreators(authorQuery, preferredService = null
     : null;
 
   const candidates = targetService
-    ? list.filter(c => (c.service || '').toLowerCase() === targetService)
+    ? list.filter(c => (c._serviceLower ?? (c.service || '').toLowerCase()) === targetService)
     : list;
 
   if (candidates.length === 0) return [];
 
   // 1. Exact string match across variants
-  let matches = candidates.filter(c => exactVariants.has((c.name || '').toLowerCase()));
+  let matches = candidates.filter(c => exactVariants.has(c._nameLower ?? (c.name || '').toLowerCase()));
 
   // 2. Normalized no-space match across variants
   if (matches.length === 0) {
-    matches = candidates.filter(c => noSpaceVariants.has((c.name || '').toLowerCase().replace(/[\s_.-]+/g, '')));
+    matches = candidates.filter(c => noSpaceVariants.has(c._nameClean ?? (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '')));
   }
 
   // 3. ID match or prefix match
@@ -281,7 +301,7 @@ export async function resolveKemonoCreators(authorQuery, preferredService = null
       for (const v of noSpaceVariants) {
         if (v.length >= 4 && !v.startsWith('the')) {
           const inc = candidates.filter(c => {
-            const cn = (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '');
+            const cn = c._nameClean ?? (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '');
             return cn.length >= 3 && cn.startsWith(v);
           });
           if (inc.length > 0) {

@@ -206,6 +206,15 @@ router.get('/download-archive', archiveLimiter, async (req, res) => {
   }
 });
 
+// Formats already compressed on the wire: running synchronous zlib DEFLATE over
+// JPEGs/PNGs/MP4s burns 100% CPU on the main thread for ~0% size reduction.
+const PRECOMPRESSED_BUNDLE_EXTS = new Set([
+  'jpg', 'jpeg', 'png', 'webp', 'gif', 'avif',
+  'mp4', 'webm', 'mov', 'm4v', 'mkv',
+  'mp3', 'aac', 'ogg', 'opus', 'm4a',
+  'zip', 'rar', '7z', 'gz'
+]);
+
 // POST /api/archive/bundle - bundle multiple image/media URLs into a single zip archive
 router.post('/bundle', archiveLimiter, async (req, res) => {
   const { title, items, site } = req.body || {};
@@ -287,6 +296,13 @@ router.post('/bundle', archiveLimiter, async (req, res) => {
       const resItem = results[i];
       if (resItem) {
         zip.addFile(resItem.filename, resItem.buffer);
+        const ext = resItem.filename.split('.').pop()?.toLowerCase() || '';
+        if (PRECOMPRESSED_BUNDLE_EXTS.has(ext)) {
+          const entry = zip.getEntry(resItem.filename);
+          if (entry && entry.header) {
+            entry.header.method = 0; // STORED (zero CPU recompression)
+          }
+        }
         addedCount++;
       }
     }

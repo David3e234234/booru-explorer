@@ -9,6 +9,7 @@ import {
 } from '../config/constants.js';
 import { safeJsonParse, fetchSafe, resolvePreviewUrl, discardResponse } from '../utils/network.js';
 import { checkIsAi, checkMediaTypes, isPostMatchingFilters, adaptTagsForSite, hasUserPositiveConstraint } from '../utils/tagHelpers.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 import { appendRatingTag } from '../utils/searchCompat.js';
 import { extractSeriesKey } from '../utils/albumHelper.js';
 import { separateAuthorAndAssistants } from '../utils/tagClassifier.js';
@@ -199,7 +200,7 @@ export async function fetchDanbooru(params, aiTagsList, settings) {
 
   if (shouldDeepFetch) {
     const minDesiredPosts = Math.min(limit || 100, 200);
-    const maxIterations = Math.min(6, Math.max(1, deepFetchPagesSetting));
+    const maxIterations = Math.min(getRuntimeCpuProfile().maxDeepFetchPages, Math.max(1, deepFetchPagesSetting));
     let currentCursor = '';
     let matchedCount = 0;
     

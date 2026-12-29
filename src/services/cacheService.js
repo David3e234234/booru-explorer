@@ -128,10 +128,12 @@ const STALE_TEMP_AGE_MS = 30 * 60 * 1000;
 const DISABLED_ARCHIVE_GRACE_MS = 60 * 1000;
 const WRITE_CLEANUP_DEBOUNCE_MS = 300;
 const PERIODIC_CACHE_CHECK_MS = 5 * 60 * 1000;
+const IDLE_TEMP_SWEEP_MS = 30 * 60 * 1000;
 const ARCHIVE_ENTRY_PATTERN = /^([a-f0-9]{32})_\d+\./;
 
 let trackedBytes = null;
 let writesSinceScanBytes = 0;
+let lastDiskScanAt = 0;
 let cleaningPromise = null;
 let recheckPending = false;
 let debounceTimer = null;
@@ -157,6 +159,7 @@ export function getServerCachePolicy() {
 export function resetCacheTracker(bytes = 0) {
   trackedBytes = Math.max(0, Number(bytes) || 0);
   writesSinceScanBytes = 0;
+  lastDiskScanAt = 0;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
@@ -184,7 +187,7 @@ export function notifyCacheWrite(bytes = 0) {
   }
 
   const unknownThreshold = Math.min(2 * 1024 * 1024, Math.max(256 * 1024, Math.floor(policy.maxBytes * 0.05)));
-  const periodicWriteThreshold = Math.max(4 * 1024 * 1024, Math.floor(policy.maxBytes * 0.1));
+  const periodicWriteThreshold = Math.max(16 * 1024 * 1024, Math.floor(policy.maxBytes * 0.25));
   const shouldClean = policy.disabled
     || (trackedBytes === null && writesSinceScanBytes >= unknownThreshold)
     || (trackedBytes !== null && trackedBytes > policy.maxBytes)
@@ -291,6 +294,7 @@ async function runDiskCacheCleanup(explicitMaxBytes = null, options = {}) {
 
     trackedBytes = Math.max(0, totalBytes);
     writesSinceScanBytes = 0;
+    lastDiskScanAt = Date.now();
   } catch (err) {
     logError('Cache', 'Ошибка очистки дискового кэша', err);
   }
@@ -325,8 +329,16 @@ export async function cleanDiskCacheIfNeeded(explicitMaxBytes = null, options = 
   return cleaningPromise;
 }
 
-// Periodic check every 5 minutes
+// Periodic check every 5 minutes (skips filesystem walks when idle and within budget)
 const cacheInterval = setInterval(() => {
+  const policy = getServerCachePolicy();
+  const now = Date.now();
+  const isIdleWithinBudget = trackedBytes !== null
+    && writesSinceScanBytes === 0
+    && (policy.unlimited || (policy.disabled ? trackedBytes === 0 : trackedBytes <= policy.maxBytes))
+    && lastDiskScanAt > 0
+    && (now - lastDiskScanAt) < IDLE_TEMP_SWEEP_MS;
+  if (isIdleWithinBudget) return;
   void cleanDiskCacheIfNeeded();
 }, PERIODIC_CACHE_CHECK_MS);
 if (cacheInterval && typeof cacheInterval.unref === 'function') {

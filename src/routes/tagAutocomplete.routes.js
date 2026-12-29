@@ -283,14 +283,24 @@ router.get('/tags/autocomplete', async (req, res) => {
           const queryAliases = getAllAliasesForName(query, settings?.customAliases, settings?.ignoredAliases).map(a => a.toLowerCase().replace(/[\s_.-]+/g, ''));
           const aliasSet = new Set(queryAliases);
 
-          const matches = list.filter(c => {
-            const nameClean = (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '');
-            if (nameClean.includes(cleanQ) || (c.service && c.service.toLowerCase().includes(cleanQ))) return true;
-            for (const al of aliasSet) {
-              if (al.length >= 2 && (nameClean === al || nameClean.includes(al))) return true;
+          const matches = [];
+          for (const c of list) {
+            const nameClean = c._nameClean ?? (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '');
+            const svcLower = c._serviceLower ?? (c.service ? c.service.toLowerCase() : '');
+            let matched = nameClean.includes(cleanQ) || (svcLower && svcLower.includes(cleanQ));
+            if (!matched) {
+              for (const al of aliasSet) {
+                if (al.length >= 2 && (nameClean === al || nameClean.includes(al))) {
+                  matched = true;
+                  break;
+                }
+              }
             }
-            return false;
-          }).slice(0, 15);
+            if (matched) {
+              matches.push(c);
+              if (matches.length >= 15) break;
+            }
+          }
 
           tagsResult = matches.map(c => ({
             value: `artist:${(c.name || '').toLowerCase().replace(/[\s_.-]+/g, '_')}`,
@@ -308,14 +318,24 @@ router.get('/tags/autocomplete', async (req, res) => {
           const queryAliases = getAllAliasesForName(query, settings?.customAliases, settings?.ignoredAliases).map(a => a.toLowerCase().replace(/[\s_.-]+/g, ''));
           const aliasSet = new Set(queryAliases);
 
-          const matches = list.filter(c => {
-            const nameClean = (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '');
-            if (nameClean.includes(cleanQ) || (c.service && c.service.toLowerCase().includes(cleanQ))) return true;
-            for (const al of aliasSet) {
-              if (al.length >= 2 && (nameClean === al || nameClean.includes(al))) return true;
+          const matches = [];
+          for (const c of list) {
+            const nameClean = c._nameClean ?? (c.name || '').toLowerCase().replace(/[\s_.-]+/g, '');
+            const svcLower = c._serviceLower ?? (c.service ? c.service.toLowerCase() : '');
+            let matched = nameClean.includes(cleanQ) || (svcLower && svcLower.includes(cleanQ));
+            if (!matched) {
+              for (const al of aliasSet) {
+                if (al.length >= 2 && (nameClean === al || nameClean.includes(al))) {
+                  matched = true;
+                  break;
+                }
+              }
             }
-            return false;
-          }).slice(0, 15);
+            if (matched) {
+              matches.push(c);
+              if (matches.length >= 15) break;
+            }
+          }
 
           tagsResult = matches.map(c => ({
             value: `artist:${(c.name || '').toLowerCase().replace(/[\s_.-]+/g, '_')}`,

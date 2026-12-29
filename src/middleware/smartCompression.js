@@ -1,5 +1,6 @@
 import zlib from 'zlib';
 import compression from 'compression';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 
 const SKIP_PREFIXES = [
   '/api/proxy',
@@ -11,9 +12,9 @@ const SKIP_PREFIXES = [
 ];
 
 const COMPRESSION_THRESHOLD_BYTES = 1024;
-const BROTLI_QUALITY = 4;
 
 const gzipFallback = compression({
+  level: 1,
   threshold: COMPRESSION_THRESHOLD_BYTES,
   filter(req, res) {
     if (shouldSkipPath(req)) return false;
@@ -64,7 +65,9 @@ export function smartCompression() {
   return (req, res, next) => {
     if (shouldSkipPath(req)) return next();
 
-    if (!hasBrotli || !acceptsBrotli(req)) {
+    const { compressionMode, brotliQuality } = getRuntimeCpuProfile();
+    if (compressionMode === 'off') return next();
+    if (compressionMode === 'gzip' || !hasBrotli || !acceptsBrotli(req)) {
       return gzipFallback(req, res, next);
     }
 
@@ -127,7 +130,7 @@ export function smartCompression() {
 
       brotli = zlib.createBrotliCompress({
         params: {
-          [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY
+          [zlib.constants.BROTLI_PARAM_QUALITY]: brotliQuality
         }
       });
 

@@ -9,6 +9,7 @@ import {
   stripSecretSettings
 } from '../services/storageService.js';
 import { getServerCachePolicy } from '../services/cacheService.js';
+import { getRuntimeCpuProfile } from '../config/runtimeProfile.js';
 import { getAllKnownAliasesMap } from '../services/aliasService.js';
 import { authMiddleware, getUserProfile } from '../services/userService.js';
 import { parseRequestAuth } from '../utils/settingsValidation.js';
@@ -25,6 +26,7 @@ router.get('/bootstrap', authMiddleware, (req, res) => {
   const clientAuth = parseRequestAuth(req);
   const ignoredAliases = Array.isArray(clientAuth?.ignoredAliases) ? clientAuth.ignoredAliases : [];
   const cachePolicy = getServerCachePolicy();
+  const cpuProfile = getRuntimeCpuProfile();
   const rawSettings = { ...getSettings(effectiveUserId), maxServerCacheMb: cachePolicy.maxMb };
   const settings = effectiveUserId ? rawSettings : stripSecretSettings(rawSettings);
 
@@ -38,7 +40,12 @@ router.get('/bootstrap', authMiddleware, (req, res) => {
     favoriteAuthors: effectiveUserId ? getFavoriteAuthors(effectiveUserId) : [],
     likes: effectiveUserId ? getLikes(effectiveUserId) : [],
     dislikes: effectiveUserId ? getDislikes(effectiveUserId) : [],
-    cachePolicy
+    cachePolicy,
+    serverProfile: {
+      lowCpu: cpuProfile.lowCpu,
+      disablePrefetch: cpuProfile.disablePrefetch,
+      disableTranscode: cpuProfile.disableTranscode
+    }
   });
 });
 
