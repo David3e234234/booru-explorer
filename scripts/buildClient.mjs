@@ -1,12 +1,18 @@
 // Bundles browser JS (ESM with code splitting) and CSS (core app + lazy overlays)
 // into public/dist using esbuild. Cleans stale chunks before each build.
+import '../src/config/loadEnv.js';
 import fs from 'fs';
 import path from 'path';
-import { build } from 'esbuild';
+import { isLowCpuMode } from '../src/config/runtimeProfile.js';
 
 const DIST_DIR = path.resolve('public/dist');
 
 export async function buildClient({ minify = true, logLevel = 'silent' } = {}) {
+  // Bound esbuild's Go runtime threads on low-CPU hosts before spawning its binary
+  if (isLowCpuMode() && process.env.GOMAXPROCS === undefined) {
+    process.env.GOMAXPROCS = '1';
+  }
+  const { build } = await import('esbuild');
   fs.rmSync(DIST_DIR, { recursive: true, force: true });
 
   // Run JS and CSS bundles sequentially to halve peak container CPU during startup/postinstall

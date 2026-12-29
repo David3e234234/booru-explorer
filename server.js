@@ -1,3 +1,4 @@
+import './src/config/loadEnv.js';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -315,14 +316,19 @@ async function ensureClientBundle() {
   }
 }
 
-const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-
-if (!isServerless && process.env.NODE_ENV !== 'test' && isMainModule) {
+export async function bootServer() {
+  if (isServerless || process.env.NODE_ENV === 'test') return;
   await ensureClientBundle();
   initBackupScheduler();
   initNotificationScheduler();
   await runStartupMaintenance();
   startServer(Number(PORT));
+}
+
+const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+
+if (!isServerless && process.env.NODE_ENV !== 'test' && isMainModule) {
+  await bootServer();
 }
 
 export default app;

@@ -18,7 +18,10 @@ function parseIntEnv(raw, min, max, fallback) {
 }
 
 export function isLowCpuMode() {
-  return isTruthyEnv(process.env.BOORU_LOW_CPU);
+  if (process.env.BOORU_LOW_CPU !== undefined) {
+    return isTruthyEnv(process.env.BOORU_LOW_CPU);
+  }
+  return Array.isArray(process.argv) && process.argv.includes('--low-cpu');
 }
 
 export function getCompressionMode() {

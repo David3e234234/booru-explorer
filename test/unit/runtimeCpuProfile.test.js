@@ -1,6 +1,10 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { getRuntimeCpuProfile, isLowCpuMode } from '../../src/config/runtimeProfile.js';
+import { parseEnvContent, loadEnvFile } from '../../src/config/loadEnv.js';
 import { buildFfmpegThumbnailArgs, buildFfmpegTranscodeArgs } from '../../src/services/videoService.js';
 import { runMediaJob, resetMediaJobBudgetsForTests } from '../../src/services/mediaJobSupervisor.js';
 import { getEffectiveNotificationIntervalMs } from '../../src/services/notificationService.js';
@@ -174,6 +178,49 @@ describe('Runtime CPU profile & low-CPU safeguards', () => {
       const post = { id: 'p1', previewUrl: 'https://cdn.example/1.jpg', tags: [tag] };
       const kept = isPostMatchingFilters(post, { hideFurry: true, activeFurryTags: customTags });
       assert.strictEqual(kept, !expectedHidden, `Mismatch for tag "${tag}"`);
+    }
+  });
+
+  it('parses and loads .env without overwriting existing environment variables', () => {
+    const parsed = parseEnvContent([
+      '# comment',
+      'BOORU_LOW_CPU=1',
+      'export BOORU_MAX_CACHE_MB="100"',
+      "BOORU_COMPRESSION='gzip'",
+      'INLINE_COMMENT=hello # trailing comment',
+      'INVALID LINE'
+    ].join('\n'));
+    assert.deepStrictEqual(parsed, {
+      BOORU_LOW_CPU: '1',
+      BOORU_MAX_CACHE_MB: '100',
+      BOORU_COMPRESSION: 'gzip',
+      INLINE_COMMENT: 'hello'
+    });
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'booru-env-test-'));
+    try {
+      const envPath = path.join(tmpDir, '.env');
+      fs.writeFileSync(envPath, 'BOORU_LOW_CPU=1\nBOORU_MAX_CACHE_MB=100\n', 'utf8');
+      const target = { BOORU_LOW_CPU: '0' };
+      const loaded = loadEnvFile(envPath, target);
+      assert.strictEqual(loaded, 1);
+      assert.strictEqual(target.BOORU_LOW_CPU, '0');
+      assert.strictEqual(target.BOORU_MAX_CACHE_MB, '100');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('enables low-CPU mode via --low-cpu CLI flag when BOORU_LOW_CPU is unset', () => {
+    delete process.env.BOORU_LOW_CPU;
+    const prevArgv = process.argv;
+    try {
+      process.argv = [...prevArgv, '--low-cpu'];
+      assert.strictEqual(isLowCpuMode(), true);
+      process.env.BOORU_LOW_CPU = '0';
+      assert.strictEqual(isLowCpuMode(), false);
+    } finally {
+      process.argv = prevArgv;
     }
   });
 });

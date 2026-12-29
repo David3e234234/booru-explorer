@@ -6,7 +6,7 @@ Booru Explorer is an Express monolith with a no-build vanilla-JS frontend. It se
 
 Entrypoints:
 
-- Runtime: `server.js`
+- Runtime: `server.js` (and `server.lowcpu.js` for constrained-CPU panels where only `JS_FILE` is configurable)
 - Frontend shell: `public/index.html`
 - Frontend bootstrap: `public/js/app.js`
 - Test entrypoint: `test/run-all.js` (auto-discovers `test/unit` then `test/integration`)
@@ -46,6 +46,8 @@ Documentation sources of truth, in order: executable config (`package.json`, wor
 npm start                                  # node server.js, port 3000, auto-increments if busy
 node server.js --no-open                   # no browser launch
 node server.js --port=3100                 # explicit port
+node server.js --low-cpu                   # low-CPU profile via CLI flag
+node server.lowcpu.js                      # low-CPU entrypoint (sets BOORU_LOW_CPU=1, GOMAXPROCS=1)
 start_phone.bat                            # Windows LAN access plus QR code
 npm test                                   # unit, parser and integration suites
 npm run test:unit                          # test/unit
@@ -71,7 +73,7 @@ Runtime dependencies are kept minimal and must stay `0 vulnerabilities` under `n
 - `PORT` and `SERVER_PORT` set the port; `--port=N` has priority.
 - `BOORU_DATA_DIR` overrides the data root. Tests always create a temporary directory.
 - `BOORU_MAX_CACHE_MB` overrides and locks the server-wide disk media cache limit in MB (`-1` disables disk caching, `0` unlimited, `1..102400` cap).
-- `BOORU_LOW_CPU=1` enables the low-CPU runtime profile (`src/config/runtimeProfile.js`) for strict free-tier containers (e.g. Wispbyte's 15% average CPU cap): caps FFmpeg threads (`1`) and concurrency (`1` transcode / `1` thumbnail), delays initial author scan to 3 min and floors scan interval to 60 min (1200ms pacing), disables speculative next-page prefetch via `/api/bootstrap` (`serverProfile.disablePrefetch`), caps deep-fetch to 2 pages, caps proxy 404 fallbacks to 4, and lowers Brotli quality to 1. Fine-grained overrides: `BOORU_FFMPEG_THREADS`, `BOORU_FFMPEG_THUMBNAIL_THREADS`, `BOORU_TRANSCODE_CONCURRENCY`, `BOORU_THUMBNAIL_CONCURRENCY`, `BOORU_DISABLE_TRANSCODE`, `BOORU_DISABLE_BACKGROUND_SCAN`, `BOORU_NOTIFICATIONS_INTERVAL_MIN`, `BOORU_BROTLI_QUALITY`, `BOORU_COMPRESSION` (`br|gzip|off`), `BOORU_DISABLE_PREFETCH`, `BOORU_MAX_DEEP_FETCH_PAGES`, `BOORU_MAX_PROXY_FALLBACKS`.
+- `BOORU_LOW_CPU=1` (or `--low-cpu`, `server.lowcpu.js`, or root `.env` loaded by `src/config/loadEnv.js` outside tests) enables the low-CPU runtime profile (`src/config/runtimeProfile.js`) for strict free-tier containers (e.g. Wispbyte's 15% average CPU cap): caps FFmpeg threads (`1`) and concurrency (`1` transcode / `1` thumbnail), sets `GOMAXPROCS=1` before `esbuild` client builds, delays initial author scan to 3 min and floors scan interval to 60 min (1200ms pacing), disables speculative next-page prefetch via `/api/bootstrap` (`serverProfile.disablePrefetch`), caps deep-fetch to 2 pages, caps proxy 404 fallbacks to 4, and lowers Brotli quality to 1. Fine-grained overrides: `BOORU_FFMPEG_THREADS`, `BOORU_FFMPEG_THUMBNAIL_THREADS`, `BOORU_TRANSCODE_CONCURRENCY`, `BOORU_THUMBNAIL_CONCURRENCY`, `BOORU_DISABLE_TRANSCODE`, `BOORU_DISABLE_BACKGROUND_SCAN`, `BOORU_NOTIFICATIONS_INTERVAL_MIN`, `BOORU_BROTLI_QUALITY`, `BOORU_COMPRESSION` (`br|gzip|off`), `BOORU_DISABLE_PREFETCH`, `BOORU_MAX_DEEP_FETCH_PAGES`, `BOORU_MAX_PROXY_FALLBACKS`.
 - `BOORU_STORAGE_BACKEND=json` forces the legacy JSON storage path instead of SQLite (`data/booru.db`), for operations and tests.
 - `SESSION_SECRET` signs bearer tokens. Set it explicitly in multi-instance deployments.
 - `BOORU_ADMIN_TOKEN` enables token-based owner access through `x-booru-admin-token`.
@@ -84,6 +86,7 @@ Runtime dependencies are kept minimal and must stay `0 vulnerabilities` under `n
 
 ```text
 src/config/constants.js        paths, defaults, site registry, secret field list
+src/config/loadEnv.js          zero-dependency root .env loader (skipped under NODE_ENV=test)
 src/config/runtimeProfile.js   env-driven CPU profile (default vs BOORU_LOW_CPU=1)
 src/middleware/                request policies such as rate limiting
 src/parsers/                   one module per source plus aggregation in index.js
