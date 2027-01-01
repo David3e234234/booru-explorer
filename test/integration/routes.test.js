@@ -824,5 +824,79 @@ describe('Express API Integration & Route Tests', () => {
       assert.strictEqual(data.error, 'Список файлов пуст');
     });
   });
+
+  describe('Comments API Routes (/api/comments)', () => {
+    it('GET /api/comments rejects unknown sites with 400', async () => {
+      const res = await fetch(`${baseUrl}/api/comments?site=unknown&postId=1`);
+      assert.strictEqual(res.status, 400);
+    });
+
+    it('GET /api/comments returns supported: false for tbib and pawchive', async () => {
+      for (const site of ['tbib', 'pawchive']) {
+        const res = await fetch(`${baseUrl}/api/comments?site=${site}&postId=1`);
+        assert.strictEqual(res.status, 200);
+        const data = await res.json();
+        assert.strictEqual(data.supported, false);
+        assert.deepStrictEqual(data.comments, []);
+      }
+    });
+
+    it('GET /api/comments returns needsAuth for rule34 without credentials', async () => {
+      const res = await fetch(`${baseUrl}/api/comments?site=rule34&postId=123`);
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.supported, true);
+      assert.strictEqual(data.needsAuth, true);
+    });
+
+    it('GET /api/comments blocks SSRF postUrl values with 400', async () => {
+      const res = await fetch(`${baseUrl}/api/comments?site=rule34video&postId=1&postUrl=${encodeURIComponent('http://127.0.0.1/evil')}`);
+      assert.strictEqual(res.status, 400);
+    });
+
+    it('POST /api/comments validates body, unsupported site, and missing creds', async () => {
+      const emptyRes = await fetch(`${baseUrl}/api/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site: 'danbooru', postId: '1', body: '   ' })
+      });
+      assert.strictEqual(emptyRes.status, 400);
+
+      const roRes = await fetch(`${baseUrl}/api/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site: 'gelbooru', postId: '1', body: 'hi' })
+      });
+      assert.strictEqual(roRes.status, 400);
+
+      const authRes = await fetch(`${baseUrl}/api/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site: 'danbooru', postId: '1', body: 'hi' })
+      });
+      assert.strictEqual(authRes.status, 401);
+    });
+
+    it('POST /api/comments/vote rejects invalid score and unsupported sites', async () => {
+      const badScore = await fetch(`${baseUrl}/api/comments/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site: 'danbooru', postId: '1', commentId: '10', score: 2 })
+      });
+      assert.strictEqual(badScore.status, 400);
+
+      const badSite = await fetch(`${baseUrl}/api/comments/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site: 'rule34', postId: '1', commentId: '10', score: 1 })
+      });
+      assert.strictEqual(badSite.status, 400);
+    });
+
+    it('DELETE /api/comments/:commentId rejects unsupported sites with 400', async () => {
+      const res = await fetch(`${baseUrl}/api/comments/123?site=rule34&postId=1`, { method: 'DELETE' });
+      assert.strictEqual(res.status, 400);
+    });
+  });
 });
 

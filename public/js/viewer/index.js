@@ -14,11 +14,12 @@ import { closeCreatorResolverModal } from './viewerCreatorResolver.js';
 import { ensureViewerMarkup } from '../modules/viewerMarkup.js';
 import { renderSidebarCloudLinks, renderSidebarContent } from './viewerCloudLinks.js';
 import { renderSidebarSimilarPosts, configureSimilar, initSimilarEvents } from './viewerSimilar.js';
+import { createCommentsController, isSiteCommentsSupported } from './viewerComments.js';
 import { getCurrentMediaItem, renderAlbumFilmstrip, switchAlbumSlide, preloadAdjacentMedia, loadFullAlbumForPost, downloadFullAlbum, downloadSingleMedia, configureAlbum } from './viewerAlbum.js';
 import { setupViewerGestures } from './viewerGestures.js';
 import { lockBodyScroll, unlockBodyScroll } from '../modules/scrollLock.js';
 
-export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSelect, onAuthorSelect, onDislikeToggle, onFindSimilar, onSwitchSiteAndSearch } = {}) {
+export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSelect, onAuthorSelect, onDislikeToggle, onFindSimilar, onSwitchSiteAndSearch, onOpenKeysSettings } = {}) {
   ensureViewerMarkup();
   const modal = document.getElementById('viewerModal');
   const backdrop = document.getElementById('viewerBackdrop');
@@ -55,6 +56,14 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
   const viewerSimilarFilmstrip = document.getElementById('viewerSimilarFilmstrip');
   const similarFilmstripInner = document.getElementById('similarFilmstripInner');
   const viewerMainColumn = document.getElementById('viewerMainColumn');
+  const viewerBelowDeck = document.getElementById('viewerBelowDeck');
+  const viewerCommentsSection = document.getElementById('viewerCommentsSection');
+  const viewerCommentsRoot = document.getElementById('viewerCommentsRoot');
+  const tabBtnViewerSimilar = document.getElementById('tabBtnViewerSimilar');
+  const tabBtnViewerComments = document.getElementById('tabBtnViewerComments');
+  const viewerCommentsTabCount = document.getElementById('viewerCommentsTabCount');
+  const btnViewerCommentsToggle = document.getElementById('btnViewerCommentsToggle');
+  const viewerCommentsBadge = document.getElementById('viewerCommentsBadge');
 
   let currentPost = null;
   let currentAlbumIndex = 0;
@@ -65,6 +74,83 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
   const pendingViewerMutations = new Set();
   let currentVideoInstance = null;
   let activeResolvePromise = null;
+  let preferredBelowTab = 'similar';
+  let hasSimilarAvailable = false;
+  let hasCommentsAvailable = false;
+  let lastCommentsPostKey = '';
+
+  function syncBelowDeckVisibility() {
+    if (!viewerBelowDeck) return;
+    const showSimilarTab = hasSimilarAvailable && state.settings?.enableSimilarPosts !== false;
+    const showCommentsTab = hasCommentsAvailable;
+
+    if (tabBtnViewerSimilar) tabBtnViewerSimilar.style.display = showSimilarTab ? '' : 'none';
+    if (tabBtnViewerComments) tabBtnViewerComments.style.display = showCommentsTab ? '' : 'none';
+    if (btnViewerCommentsToggle) btnViewerCommentsToggle.style.display = showCommentsTab ? '' : 'none';
+
+    if (!showSimilarTab && !showCommentsTab) {
+      viewerBelowDeck.style.display = 'none';
+      if (viewerSimilarFilmstrip) viewerSimilarFilmstrip.style.display = 'none';
+      if (viewerCommentsSection) viewerCommentsSection.style.display = 'none';
+      return;
+    }
+
+    viewerBelowDeck.style.display = 'flex';
+    const activeTab = (preferredBelowTab === 'comments' && showCommentsTab)
+      ? 'comments'
+      : (showSimilarTab ? 'similar' : 'comments');
+
+    if (tabBtnViewerSimilar) {
+      const isSim = activeTab === 'similar';
+      tabBtnViewerSimilar.classList.toggle('active', isSim);
+      tabBtnViewerSimilar.setAttribute('aria-selected', isSim ? 'true' : 'false');
+      tabBtnViewerSimilar.tabIndex = isSim ? 0 : -1;
+    }
+    if (tabBtnViewerComments) {
+      const isCom = activeTab === 'comments';
+      tabBtnViewerComments.classList.toggle('active', isCom);
+      tabBtnViewerComments.setAttribute('aria-selected', isCom ? 'true' : 'false');
+      tabBtnViewerComments.tabIndex = isCom ? 0 : -1;
+    }
+    if (viewerSimilarFilmstrip) {
+      viewerSimilarFilmstrip.style.display = activeTab === 'similar' ? 'flex' : 'none';
+    }
+    if (viewerCommentsSection) {
+      viewerCommentsSection.style.display = activeTab === 'comments' ? 'block' : 'none';
+    }
+  }
+
+  function setBelowTab(tabId) {
+    if (tabId !== 'similar' && tabId !== 'comments') return;
+    preferredBelowTab = tabId;
+    syncBelowDeckVisibility();
+  }
+
+  const commentsController = createCommentsController({
+    containerEl: viewerCommentsRoot,
+    showHeader: true,
+    onOpenKeysSettings: () => {
+      onOpenKeysSettings?.();
+    },
+    onTagSelect: (tag) => {
+      closeViewer({ skipHistoryBack: true });
+      onTagSelect?.(tag);
+    },
+    onCountChange: (count, meta) => {
+      hasCommentsAvailable = Boolean(meta?.supported || (currentPost && isSiteCommentsSupported(currentPost.site)));
+      const label = (count === null || count === undefined) ? '' : String(count);
+      if (viewerCommentsTabCount) viewerCommentsTabCount.textContent = label;
+      if (viewerCommentsBadge) {
+        if (count !== null && count > 0) {
+          viewerCommentsBadge.textContent = count > 99 ? '99+' : String(count);
+          viewerCommentsBadge.style.display = '';
+        } else {
+          viewerCommentsBadge.style.display = 'none';
+        }
+      }
+      syncBelowDeckVisibility();
+    }
+  });
 
   // Posts opened directly (e.g. from the "similar" strip) have no feed neighbours, so
   // the unavailable arrow is hidden instead of shown greyed out as a dead control.
@@ -216,7 +302,11 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
   });
 
   configureSimilar({
-    openViewer: (idx, opts) => openViewer(idx, opts)
+    openViewer: (idx, opts) => openViewer(idx, opts),
+    onAvailabilityChange: (available) => {
+      hasSimilarAvailable = Boolean(available);
+      syncBelowDeckVisibility();
+    }
   });
 
   initSimilarEvents({
@@ -290,7 +380,21 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
     renderSidebarArchives(currentPost);
     const cloudLinks = renderSidebarCloudLinks(currentPost);
     renderSidebarContent(currentPost, (cloudLinks || []).map(l => l.url));
+    hasSimilarAvailable = false;
+    hasCommentsAvailable = isSiteCommentsSupported(currentPost.site);
+    syncBelowDeckVisibility();
     renderSidebarSimilarPosts(currentPost);
+    const postKey = `${String(currentPost.site || '').toLowerCase()}:${String(currentPost.originalId || currentPost.id || '')}`;
+    if (!skipMediaLoad || postKey !== lastCommentsPostKey) {
+      lastCommentsPostKey = postKey;
+      if (hasCommentsAvailable) {
+        commentsController.loadForPost(currentPost);
+      } else {
+        commentsController.clear();
+        if (viewerCommentsTabCount) viewerCommentsTabCount.textContent = '';
+        if (viewerCommentsBadge) viewerCommentsBadge.style.display = 'none';
+      }
+    }
     renderAlbumFilmstrip(currentPost, currentAlbumIndex);
     updateNavButtons();
 
@@ -375,8 +479,17 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
     cancelAllArchiveDownloads();
 
     if (mediaWrapper) mediaWrapper.innerHTML = '';
+    if (viewerBelowDeck) viewerBelowDeck.style.display = 'none';
     if (viewerSimilarFilmstrip) viewerSimilarFilmstrip.style.display = 'none';
+    if (viewerCommentsSection) viewerCommentsSection.style.display = 'none';
     if (similarFilmstripInner) similarFilmstripInner.innerHTML = '';
+    commentsController.clear();
+    hasSimilarAvailable = false;
+    hasCommentsAvailable = false;
+    lastCommentsPostKey = '';
+    if (viewerCommentsTabCount) viewerCommentsTabCount.textContent = '';
+    if (viewerCommentsBadge) viewerCommentsBadge.style.display = 'none';
+    if (btnViewerCommentsToggle) btnViewerCommentsToggle.style.display = 'none';
 
     currentPost = null;
     currentAlbumIndex = 0;
@@ -535,6 +648,33 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
   btnLikeModal?.addEventListener('click', handleLikeToggle);
   btnFavModal?.addEventListener('click', handleFavToggle);
 
+  btnViewerCommentsToggle?.addEventListener('click', () => {
+    if (!currentPost || !isSiteCommentsSupported(currentPost.site)) return;
+    haptic(12);
+    setBelowTab('comments');
+    viewerBelowDeck?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  const belowTabsBar = viewerBelowDeck?.querySelector('.viewer-below-tabs');
+  belowTabsBar?.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('[data-below-tab]');
+    if (!tabBtn) return;
+    haptic(10);
+    setBelowTab(tabBtn.dataset.belowTab);
+  });
+  belowTabsBar?.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const visibleTabs = Array.from(belowTabsBar.querySelectorAll('[data-below-tab]')).filter(el => el.style.display !== 'none');
+    if (visibleTabs.length < 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const curIdx = Math.max(0, visibleTabs.indexOf(document.activeElement));
+    const nextIdx = (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + visibleTabs.length) % visibleTabs.length;
+    const nextTab = visibleTabs[nextIdx];
+    setBelowTab(nextTab.dataset.belowTab);
+    nextTab.focus();
+  });
+
   btnCopyLink?.addEventListener('click', async () => {
     if (!currentPost) return;
     const activeItem = (currentPost.isAlbum && currentPost.albumItems?.[currentAlbumIndex]) ? currentPost.albumItems[currentAlbumIndex] : currentPost;
@@ -682,16 +822,25 @@ export function initViewer({ onFavoriteToggle, onFavoriteAuthorToggle, onTagSele
 
   function refreshSimilarState() {
     if (state.settings?.enableSimilarPosts === false) {
+      hasSimilarAvailable = false;
       if (viewerSimilarFilmstrip) viewerSimilarFilmstrip.style.display = 'none';
       if (viewerContent) viewerContent.classList.remove('has-similar');
+      syncBelowDeckVisibility();
     } else if (currentPost) {
       renderSidebarSimilarPosts(currentPost);
+    }
+  }
+
+  function refreshCommentsState() {
+    if (currentPost && isSiteCommentsSupported(currentPost.site)) {
+      commentsController.refresh();
     }
   }
 
   return {
     openViewer,
     closeViewer,
-    refreshSimilarState
+    refreshSimilarState,
+    refreshCommentsState
   };
 }

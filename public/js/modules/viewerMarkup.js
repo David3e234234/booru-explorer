@@ -42,6 +42,11 @@ const MARKUP = `
           <button class="viewer-btn" id="btnFavModal" title="Сохранить в закладки (Избранное)" data-i18n-title="viewer.fav.title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
           </button>
+          <!-- Jump to comments below post -->
+          <button class="viewer-btn" id="btnViewerCommentsToggle" style="display: none;" title="Комментарии" aria-label="Комментарии" data-i18n-title="viewer.commentsToggle.title">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-comment"/></svg>
+            <span class="viewer-comments-badge mono-num" id="viewerCommentsBadge" style="display: none;">0</span>
+          </button>
           <button class="viewer-btn mobile-only" id="btnViewerTagsToggle" title="Теги и информация" data-i18n-title="viewer.tagsToggle.title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
             <span class="viewer-tags-badge" id="viewerTagsBadgeCount">0</span>
@@ -81,17 +86,28 @@ const MARKUP = `
             </div>
           </div>
 
-          <!-- Similar posts section below media -->
-          <section class="viewer-similar-section" id="viewerSimilarFilmstrip" style="display: none;">
-            <div class="similar-filmstrip-header">
-              <div class="similar-filmstrip-title-wrap">
-                <span class="similar-filmstrip-title" data-i18n="viewer.similarHeading">Похожие работы</span>
-                <span class="similar-filmstrip-count" id="similarFilmstripCount"></span>
-              </div>
-              <span class="similar-filmstrip-hint" data-i18n="viewer.similarHint">Найдено на основе тегов и автора</span>
+          <!-- Below-media deck: similar posts + native board comments -->
+          <div class="viewer-below-deck" id="viewerBelowDeck" style="display: none;">
+            <div class="viewer-below-tabs" role="tablist" aria-label="Разделы под постом">
+              <button type="button" class="viewer-below-tab active" id="tabBtnViewerSimilar" role="tab" aria-selected="true" aria-controls="viewerSimilarFilmstrip" data-below-tab="similar" style="display: none;">
+                <span data-i18n="viewer.similarHeading">Похожие работы</span>
+                <span class="viewer-below-tab-count mono-num" id="similarFilmstripCount"></span>
+              </button>
+              <button type="button" class="viewer-below-tab" id="tabBtnViewerComments" role="tab" aria-selected="false" aria-controls="viewerCommentsSection" data-below-tab="comments" style="display: none;">
+                <span data-i18n="viewer.commentsHeading">Комментарии</span>
+                <span class="viewer-below-tab-count mono-num" id="viewerCommentsTabCount"></span>
+              </button>
             </div>
-            <div class="similar-filmstrip-inner" id="similarFilmstripInner"></div>
-          </section>
+            <section class="viewer-similar-section" id="viewerSimilarFilmstrip" role="tabpanel" aria-labelledby="tabBtnViewerSimilar" style="display: none;">
+              <div class="similar-filmstrip-header">
+                <span class="similar-filmstrip-hint" data-i18n="viewer.similarHint">Найдено на основе тегов и автора</span>
+              </div>
+              <div class="similar-filmstrip-inner" id="similarFilmstripInner"></div>
+            </section>
+            <section class="viewer-comments-section" id="viewerCommentsSection" role="tabpanel" aria-labelledby="tabBtnViewerComments" style="display: none;">
+              <div class="viewer-comments-root" id="viewerCommentsRoot"></div>
+            </section>
+          </div>
         </div>
 
         <button class="viewer-nav-btn nav-next desktop-only" id="btnViewerNext" title="Следующий (→ или свайп)" data-i18n-title="viewer.next.title">

@@ -88,7 +88,10 @@ export function ensureSettingsModal() {
         onSettingsChanged: () => {
           applyCurrentSiteUi();
           updateCategoryTabsUI();
-          whenViewerLoaded((v) => v.refreshSimilarState?.());
+          whenViewerLoaded((v) => {
+            v.refreshSimilarState?.();
+            v.refreshCommentsState?.();
+          });
           if ((state.currentCategory === 'favorites' && state.favoritesSubTab === 'authors') ||
               (state.currentCategory === 'profile' && state.profileSubTab === 'authors')) {
             deps.renderFavoriteAuthors();
@@ -115,8 +118,8 @@ export function applySettingsToUIAndState(s) {
   }
   return Promise.resolve();
 }
-export function openSettingsModal() {
-  ensureSettingsModal().then((m) => m.openSettingsModal()).catch(() => {});
+export function openSettingsModal(initialTab = null) {
+  ensureSettingsModal().then((m) => m.openSettingsModal(initialTab)).catch(() => {});
 }
 export function closeSettingsModal() {
   if (!settingsModalInstance) return;
@@ -306,6 +309,7 @@ export function ensureViewer() {
           }
           deps.performSearch(true);
         },
+        onOpenKeysSettings: () => openSettingsModal('keys'),
         showToast
       });
       return viewerInstance;
@@ -353,7 +357,8 @@ export function ensureFeed() {
         },
         onLoadMore: () => {
           throttledLoadMore();
-        }
+        },
+        onOpenKeysSettings: () => openSettingsModal('keys')
       });
       return feedInstance;
     }).catch((err) => { feedPromise = null; throw err; });

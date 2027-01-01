@@ -278,7 +278,7 @@ export function switchSettingsTab(tabId) {
   }
 }
 
-export function openSettingsModal() {
+export function openSettingsModal(initialTab = null) {
   // Full-screen modal over the phone feed: playback must stop underneath it,
   // otherwise the video keeps streaming and decoding behind the dialog.
   document.dispatchEvent(new CustomEvent('booru:settings-opened'));
@@ -413,10 +413,10 @@ export function openSettingsModal() {
   // Update per-site sort tags
   loadTempSiteSortTags();
 
-  // Open the compact Filters tab by default
+  // Open the requested tab, or the compact Filters tab by default
   loadTempSiteMediaProxy();
   renderSiteMediaProxyUI();
-  switchSettingsTab('filters');
+  switchSettingsTab(initialTab || 'filters');
 
   if (settingsModal && settingsModal.style.display !== 'none') return;
   if (settingsModal) settingsModal.style.display = 'flex';

@@ -5,15 +5,22 @@ import { t } from '../i18n.js';
 
 let similarFetchSeq = 0;
 let similarContext = {
-  openViewer: null
+  openViewer: null,
+  onAvailabilityChange: null
 };
 
 /**
  * Configure shared viewer context for similar posts.
- * @param {{ openViewer: Function }} ctx
+ * @param {{ openViewer: Function, onAvailabilityChange?: Function }} ctx
  */
 export function configureSimilar(ctx) {
   similarContext = { ...similarContext, ...ctx };
+}
+
+function notifySimilarAvailability(available) {
+  if (typeof similarContext.onAvailabilityChange === 'function') {
+    similarContext.onAvailabilityChange(Boolean(available));
+  }
 }
 
 /**
@@ -29,6 +36,7 @@ export async function renderSidebarSimilarPosts(targetPost, forceRefresh = false
     const viewerContent = document.querySelector('.viewer-content');
     if (viewerSimilarFilmstrip) viewerSimilarFilmstrip.style.display = 'none';
     if (viewerContent) viewerContent.classList.remove('has-similar');
+    notifySimilarAvailability(false);
     return;
   }
   const seq = ++similarFetchSeq;
@@ -130,11 +138,12 @@ export function renderSimilarFilmstripSession(targetPost, options = {}) {
   if (!session || session.pool.length === 0) {
     viewerSimilarFilmstrip.style.display = 'none';
     if (viewerContent) viewerContent.classList.remove('has-similar');
+    notifySimilarAvailability(false);
     return;
   }
 
   if (viewerContent) viewerContent.classList.add('has-similar');
-  viewerSimilarFilmstrip.style.display = 'flex';
+  notifySimilarAvailability(true);
 
   similarFilmstripInner.replaceChildren();
   session.renderedCount = 0;
@@ -157,11 +166,12 @@ export function resumeSimilarSession(targetPost, options = {}) {
   if (!session || session.pool.length === 0) {
     viewerSimilarFilmstrip.style.display = 'none';
     if (viewerContent) viewerContent.classList.remove('has-similar');
+    notifySimilarAvailability(false);
     return;
   }
 
   if (viewerContent) viewerContent.classList.add('has-similar');
-  viewerSimilarFilmstrip.style.display = 'flex';
+  notifySimilarAvailability(true);
 
   if (similarFilmstripInner.children.length > 0 && session.renderedCount > 0) {
     if (similarFilmstripCount) {
@@ -339,6 +349,7 @@ export function renderSimilarFilmstrip(similarItems, options = {}) {
   if (state.settings?.enableSimilarPosts === false || !similarItems || similarItems.length === 0) {
     viewerSimilarFilmstrip.style.display = 'none';
     if (viewerContent) viewerContent.classList.remove('has-similar');
+    notifySimilarAvailability(false);
     return;
   }
 
@@ -379,6 +390,8 @@ export function initSimilarEvents(ctx) {
   if (!scrollEl) return;
 
   scrollEl.addEventListener('scroll', () => {
+    const viewerSimilarFilmstrip = document.getElementById('viewerSimilarFilmstrip');
+    if (!viewerSimilarFilmstrip || viewerSimilarFilmstrip.style.display === 'none') return;
     const currentPost = ctx?.getCurrentPost?.();
     if (!currentPost || !currentPost._similarSession) return;
     const { scrollTop, clientHeight, scrollHeight } = scrollEl;

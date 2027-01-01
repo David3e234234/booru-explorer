@@ -803,5 +803,50 @@ export async function deleteDiscoveredAliasApi(id) {
   }
 }
 
+export async function fetchPostComments(post, { refresh = false, signal } = {}) {
+  const site = String(post?.site || '').trim().toLowerCase();
+  const rawId = String(post?.id || '').trim();
+  const postId = /^paheal_/i.test(rawId) ? rawId : String(post?.originalId || rawId).trim();
+  const params = new URLSearchParams({ site, postId });
+  if (post?.seriesKey) params.set('seriesKey', String(post.seriesKey));
+  if (post?.postUrl) params.set('postUrl', String(post.postUrl));
+  if (post?.service) params.set('service', String(post.service));
+  if (post?.user) params.set('user', String(post.user));
+  if (refresh) params.set('refresh', '1');
+
+  const res = await fetchWithTimeout(`/api/comments?${params.toString()}`, {
+    headers: getAuthHeaders(),
+    signal
+  });
+  return await readJsonOrThrow(res);
+}
+
+export async function createPostComment({ site, postId, body }) {
+  const res = await fetchWithTimeout('/api/comments', {
+    method: 'POST',
+    headers: getAuthHeaders(true),
+    body: JSON.stringify({ site, postId, body })
+  });
+  return await readJsonOrThrow(res);
+}
+
+export async function votePostComment({ site, postId, commentId, score }) {
+  const res = await fetchWithTimeout('/api/comments/vote', {
+    method: 'POST',
+    headers: getAuthHeaders(true),
+    body: JSON.stringify({ site, postId, commentId, score })
+  });
+  return await readJsonOrThrow(res);
+}
+
+export async function deletePostComment({ site, postId, commentId }) {
+  const params = new URLSearchParams({ site: String(site || ''), postId: String(postId || '') });
+  const res = await fetchWithTimeout(`/api/comments/${encodeURIComponent(String(commentId || ''))}?${params.toString()}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  return await readJsonOrThrow(res);
+}
+
 
 

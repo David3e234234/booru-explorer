@@ -18,6 +18,7 @@ import {
   ROOT_DIR
 } from './src/config/constants.js';
 import postsRoutes from './src/routes/posts.routes.js';
+import commentsRoutes from './src/routes/comments.routes.js';
 import sitesRoutes from './src/routes/sites.routes.js';
 import aliasesRoutes from './src/routes/aliases.routes.js';
 import bootstrapRoutes from './src/routes/bootstrap.routes.js';
@@ -203,6 +204,7 @@ app.use('/api', bootstrapRoutes);
 app.use('/api', sitesRoutes);
 app.use('/api', aliasesRoutes);
 app.use('/api', postsRoutes);
+app.use('/api', commentsRoutes);
 app.use('/api', tagAutocompleteRoutes);
 app.use('/api', mediaRoutes);
 app.use('/api', userRoutes);

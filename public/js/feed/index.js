@@ -11,6 +11,8 @@ import { downloadSingleMedia } from '../viewer/viewerAlbum.js';
 import { initSlides, rebuildFeed, setActiveIndex, getActiveIndex, getPostList, getVisibleMediaItem, disposeAll, syncList, renderSlideContent, getActiveVideoPlayer, setSlidePlaying } from './slides.js';
 import { createFeedGestures } from './gestures.js';
 import { initFeedSheet } from './sheet.js';
+import { initFeedCommentsSheet } from './commentsSheet.js';
+import { isSiteCommentsSupported } from '../viewer/viewerComments.js';
 import { lockBodyScroll, unlockBodyScroll } from '../modules/scrollLock.js';
 
 const RATING_SHORT = {
@@ -36,6 +38,7 @@ let emptyEl = null;
 let deps = null;
 let gestures = null;
 let feedSheet = null;
+let commentsSheet = null;
 let actionSheet = null;      // transient sheet for "more" / quick actions
 let isOpen = false;
 let openedInitialized = false;
@@ -82,6 +85,10 @@ function buildOverlay() {
       </button>
       <button type="button" class="feed-rail-btn" data-action="fav" id="feedFavBtn">
         <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-bookmark"/></svg>
+      </button>
+      <button type="button" class="feed-rail-btn feed-rail-btn-comments" data-action="comments" id="feedCommentsBtn">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-comment"/></svg>
+        <span class="feed-rail-badge mono" id="feedCommentsCount" hidden></span>
       </button>
       <button type="button" class="feed-rail-btn" data-action="download" id="feedDownloadBtn">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -137,6 +144,7 @@ function buildOverlay() {
     switch (btn.dataset.action) {
       case 'like': performLike(post); break;
       case 'fav': performFav(post); break;
+      case 'comments': commentsSheet?.openFor(post); break;
       case 'download': performDownload(post); break;
       case 'info': feedSheet.openFor(post); break;
       case 'sound': {
@@ -240,6 +248,29 @@ function buildOverlay() {
     onSwitchSiteAndSearch: (site, query) => deps.onSwitchSiteAndSearch?.(site, query)
   });
 
+  commentsSheet = initFeedCommentsSheet({
+    onOpen: () => suspendFeedPlayback('comments'),
+    onClose: () => {
+      resumeFeedPlayback('comments');
+      overlay?.querySelector('#feedCommentsBtn')?.focus();
+    },
+    onCountChange: (count) => {
+      const badge = overlay?.querySelector('#feedCommentsCount');
+      if (!badge) return;
+      if (count !== null && count > 0) {
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.hidden = false;
+      } else {
+        badge.hidden = true;
+      }
+    },
+    onOpenKeysSettings: () => deps.onOpenKeysSettings?.(),
+    onTagSelect: (tag) => {
+      closeFeed();
+      deps.onTagSelect?.(tag);
+    }
+  });
+
   document.addEventListener('keydown', onKeydown);
   document.addEventListener('booru:langchange', refreshLabels);
   document.addEventListener('booru:settings-opened', () => suspendFeedPlayback('settings'));
@@ -261,6 +292,7 @@ function applyStaticLabels() {
   };
   setBtn('#feedLikeBtn', 'viewer.like.title', 'Нравится');
   setBtn('#feedFavBtn', 'viewer.fav.title', 'Сохранить в закладки (Избранное)');
+  setBtn('#feedCommentsBtn', 'viewer.commentsHeading', 'Комментарии');
   setBtn('#feedDownloadBtn', 'feed.download', 'Скачать');
   setBtn('#feedInfoBtn', 'viewer.tagsToggle.title', 'Теги и информация');
   updateSoundButton();
@@ -361,6 +393,10 @@ function updateChromeForIndex(idx) {
     : '');
 
   updateRailStates(post);
+  const commentsBtn = overlay.querySelector('#feedCommentsBtn');
+  const commentsBadge = overlay.querySelector('#feedCommentsCount');
+  if (commentsBtn) commentsBtn.hidden = !isSiteCommentsSupported(post.site);
+  if (commentsBadge) commentsBadge.hidden = true;
   updateSoundButton();
 }
 
@@ -618,11 +654,14 @@ function onKeydown(e) {
     return;
   }
   if (e.key === 'Escape') {
+    if (commentsSheet?.isOpen()) { commentsSheet.close(); return; }
     if (feedSheet.isOpen()) { feedSheet.close(); return; }
     if (isActionSheetOpen()) { closeActionSheet(); return; }
     closeFeed();
     return;
   }
+  const activeTag = document.activeElement?.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     const idx = getActiveIndex() + (e.key === 'ArrowDown' ? 1 : -1);
@@ -671,6 +710,7 @@ export function initFeed(hooks) {
         node._feedImg = null;
       },
       onActiveChange: (idx, prevNode) => {
+        if (commentsSheet?.isOpen()) commentsSheet.close();
         setSlidePlaying(prevNode, false);
         const cur = track.querySelector(`.feed-slide[data-index="${idx}"]`);
         setSlidePlaying(cur, true);
@@ -785,6 +825,8 @@ export function closeFeed(options = {}) {
   document.body.classList.remove('feed-clean');
   document.body.classList.remove('feed-open');
   unlockBodyScroll();
+  commentsSheet?.close();
+  commentsSheet?.clear();
   feedSheet.close();
   closeActionSheet();
   gestures?.onActiveSlideChange(null);
